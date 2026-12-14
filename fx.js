@@ -16,9 +16,10 @@ const GRADE = {
     uSat: { value: 1.08 },
     uWarm: { value: 0 },
     uTime: { value: 0 },
+    uWet: { value: 0 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSpeed, uVignette, uSat, uWarm, uTime; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSpeed, uVignette, uSat, uWarm, uTime, uWet; varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
       vec2 d = vUv - .5;
@@ -35,6 +36,8 @@ const GRADE = {
       float l = dot(c, vec3(.2126,.7152,.0722));
       c = mix(vec3(l), c, uSat);
       c *= vec3(1. + uWarm * .05, 1. + uWarm * .012, 1. - uWarm * .05);
+      // Rain grade: cooler, a little flatter, with lifted shadows from the haze.
+      c = mix(c, c * vec3(.93, .99, 1.04) * .96 + vec3(.012, .016, .02), uWet);
       // Vignette.
       c *= 1. - uVignette * smoothstep(.32, .85, r);
       // Fine grain hides banding in the sky and fog.
@@ -113,9 +116,10 @@ export function createFX(renderer, scene, cam) {
         const u = grade.uniforms
         u.uSpeed.value = speed
         u.uWarm.value = warm
-        u.uSat.value = 1.08 - wet * 0.06 - night * 0.04
+        u.uSat.value = 1.08 - wet * 0.16 - night * 0.04
         u.uVignette.value = 0.3 + night * 0.12
         u.uTime.value = time % 100
+        u.uWet.value = wet
         composer.render(dt)
       }
       if (moved) {

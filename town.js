@@ -1,4 +1,5 @@
 import { buildHighlands } from './highlands.js'
+import { buildScenery } from './scenery.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { startGame } from './game.js'
@@ -1286,6 +1287,7 @@ for (let z of rows) {
 }
 for (let x = -29.2; x <= 5.2; x += 2.85) for (let z of [-82.9, -68.1]) if (rand() < 0.8) car(x, z, PI / 2)
 const hills = buildHighlands({ scene, at, face, road, grass, plain, line, B, rock, tree, lamp, solids })
+const scenery = buildScenery(scene)
 forest()
 finish()
 const views = [
@@ -1356,4 +1358,5 @@ startGame({
     [leafMat, 0.28],
   ],
   OrbitControls,
+  scenery,
 })

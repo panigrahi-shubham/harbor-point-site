@@ -13,8 +13,8 @@ const C = (h) => new T.Color(h)
 export const WEATHER = {
   clear: { cloud: 0.12, rain: 0, fog: 0.00102, sun: 1, dark: 0, wet: 0, wind: 0.6, storm: 0, snow: 0 },
   cloudy: { cloud: 0.72, rain: 0, fog: 0.0014, sun: 0.42, dark: 0.25, wet: 0, wind: 1, storm: 0, snow: 0 },
-  rain: { cloud: 0.9, rain: 0.75, fog: 0.0027, sun: 0.2, dark: 0.5, wet: 1, wind: 1.6, storm: 0, snow: 0 },
-  storm: { cloud: 1, rain: 1, fog: 0.0036, sun: 0.1, dark: 0.75, wet: 1, wind: 3, storm: 1, snow: 0 },
+  rain: { cloud: 0.9, rain: 0.8, fog: 0.0058, sun: 0.2, dark: 0.5, wet: 1, wind: 1.6, storm: 0, snow: 0 },
+  storm: { cloud: 1, rain: 1, fog: 0.0078, sun: 0.1, dark: 0.75, wet: 1, wind: 3, storm: 1, snow: 0 },
   fog: { cloud: 0.55, rain: 0, fog: 0.0105, sun: 0.38, dark: 0.3, wet: 0.35, wind: 0.3, storm: 0, snow: 0 },
   snow: { cloud: 0.85, rain: 0, fog: 0.0032, sun: 0.35, dark: 0.3, wet: 0, wind: 0.8, storm: 0, snow: 1 },
 }
@@ -209,7 +209,7 @@ export function createEnvironment(ctx) {
           gl_Position = projectionMatrix * mv;
           gl_PointSize = ${isSnow ? 'clamp(90. / -mv.z, 1.5, 7.)' : '1.'};
         }`,
-      fragmentShader: `uniform vec3 tint; varying float vis; void main(){ if (vis < .5) discard; ${isSnow ? 'float d = length(gl_PointCoord - .5); if (d > .5) discard;' : ''} gl_FragColor = vec4(tint, ${isSnow ? '0.85' : '0.38'}); }`,
+      fragmentShader: `uniform vec3 tint; varying float vis; void main(){ if (vis < .5) discard; ${isSnow ? 'float d = length(gl_PointCoord - .5); if (d > .5) discard;' : ''} gl_FragColor = vec4(tint, ${isSnow ? '0.85' : '0.42'}); }`,
     })
     const obj = isSnow ? new T.Points(g, mat) : new T.LineSegments(g, mat)
     obj.frustumCulled = false
@@ -217,7 +217,7 @@ export function createEnvironment(ctx) {
     scene.add(obj)
     return mat
   }
-  const rain = precipitation(9000, false),
+  const rain = precipitation(16000, false),
     snow = precipitation(6000, true)
 
   // Lightning bolt
@@ -356,6 +356,8 @@ export function createEnvironment(ctx) {
     top.lerp(grey, w.cloud * 0.75)
     top.lerp(hor, clamp((w.fog - 0.00102) * 95, 0, 0.88))
     hor.lerp(grey, w.cloud * 0.55 + w.fog * 20)
+    // Rain haze is cool and slightly green-grey, like mist over wet forest.
+    hor.lerp(tmp.set(0x8f9ea3).multiplyScalar(lerp(1, 0.16, night)), w.rain * 0.45)
     top.lerp(tmp.set(0xd8e0ff), state.flash * 0.6)
     hor.lerp(tmp.set(0xd8e0ff), state.flash * 0.6)
     sky.material.uniforms.top.value.copy(top)

@@ -13,7 +13,7 @@ export function bend(t) {
 export const slope = (t) => (bend(t + 0.1) - bend(t - 0.1)) * 5
 export const width = (t) => 6.15 * Math.hypot(1, slope(t)) + 8 * smooth((t - 610) / 34)
 export const postZ = (t, side) => bend(t) + side * (width(t) - 0.83)
-const seed = (x, z) => {
+export const seed = (x, z) => {
   let n = Math.imul(x, 198491317) ^ Math.imul(z, 6542989)
   n = Math.imul(n ^ (n >>> 16), 1274126177)
   return ((n ^ (n >>> 15)) >>> 0) / 4294967296
@@ -55,7 +55,7 @@ const peaks = [
   [702, -93, 214, 160, 220],
   [748, -347, 239, 197, 194],
 ]
-function landscape(x, z, west) {
+export function landscape(x, z, west) {
   const t = start - x,
     dist = abs(z - bend(t))
   const rx = x + 36 * (noise(x * 0.014, z * 0.014) - 0.5) + 10 * (noise(x * 0.05, z * 0.03) - 0.5)

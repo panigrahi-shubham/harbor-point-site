@@ -1,6 +1,16 @@
-# Harbor Point v5.0 · Phase 2
+# Harbor Point v6.0 · Rainy roads
 
-Open **Harbor-Point-v5.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+Open **Harbor-Point-v6.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+
+## v6: rain, pines and wet roads
+
+Pick **Rain** or **Storm** in the weather menu and take the mountain pass.
+
+- **Wet roads.** Rain darkens the tarmac and gives it a glossy layer with puddles that mirror the sky. Street lamps, headlights and tail lights leave long streaks of reflected light on the road.
+- **Rain and haze.** Rain is heavier, and the fog is thicker and cooler, so the forest fades into mist. In Enhanced quality, the picture also takes a cooler, flatter colour grade in rain.
+- **The pass.** About 1,100 pines cover the slopes, and grass grows on both verges. White wooden fences, a line of power poles with sagging wires, and orange chevron signs on the sharp bends line the road. Classic quality draws half the grass.
+- **Cars.** Every car turns its lights on in rain and fog, not only at night. Tyres throw up spray on wet roads and smoke when they slide or you hold the handbrake.
+- **HUD.** A weapon tile beside the wanted stars shows a fist, pistol or SMG icon with the ammo count.
 
 ## Phase 2: weapons, Vera Kane and the Gulls
 
@@ -96,7 +106,7 @@ npm test
 npm run build
 ```
 
-The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover weapons and reloading, bullet hits, body armour, story unlocking, the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The build creates Harbor-Point-v5.html. Set `DEBUG=1` for an unminified build.
+The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover weapons and reloading, bullet hits, body armour, story unlocking, the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The tests also check that the pass scenery stays off the road. The build creates Harbor-Point-v6.html. Set `DEBUG=1` for an unminified build.
 
 | File | Purpose |
 | --- | --- |
@@ -120,7 +130,9 @@ The tests check the road surface and lane clearance, simulate a vehicle hitting 
 | arsenal.js | Weapons, ammo, reloading, the gun shop's stock and bullet hit maths |
 | actors.js | Armed people on foot: officers, gang members, guards and the courier |
 | story.js | Vera Kane's three story missions |
-| effects.js | Smoke, fire, explosions and mission markers |
+| effects.js | Smoke, fire, explosions, tyre spray and mission markers |
+| wetroad.js | Glossy wet road layer with puddles and reflected light streaks |
+| scenery.js | Pines, grass, fences, power lines and chevron signs on the pass |
 | test.mjs, build.mjs | Physics checks and single-file build |
 
 Three.js and cannon-es are distributed under the MIT license. Both license texts are included in the ZIP and in the HTML bundle.

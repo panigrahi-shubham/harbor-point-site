@@ -3,6 +3,7 @@ import * as T from 'three'
 import { createPhysics, G } from './physics.js'
 import { createPoles } from './poles.js'
 import { bend, gate, length, width, buildHighlands } from './highlands.js'
+import { buildScenery } from './scenery.js'
 import { engine, GEAR_TOP } from './sound.js'
 
 const scene = new T.Scene(),
@@ -325,3 +326,21 @@ import { STORY, storyOpen } from './story.js'
   assert.ok(ids.includes('courier') && !ids.includes('settle') && !ids.includes('lastcall'))
 }
 console.log('Weapons, bullet hits, armour and story unlocking passed.')
+{
+  // Pass scenery: everything is placed, and nothing stands on the carriageway.
+  const scene = new T.Scene()
+  const s = buildScenery(scene)
+  for (const k of ['pines', 'tufts', 'fence', 'poles', 'chevrons']) assert.ok(s.counts[k] > 10, k)
+  const m = new T.Matrix4(),
+    p = new T.Vector3()
+  for (const mesh of s.meshes) {
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m)
+      p.setFromMatrixPosition(m)
+      const t = -217 - p.x
+      if (t < 0 || t > length) continue
+      assert.ok(Math.abs(p.z - bend(t)) > width(t) - 0.5, 'scenery on the road at t=' + t.toFixed(0))
+    }
+  }
+}
+console.log('Pass scenery placement passed.')

@@ -23,6 +23,7 @@ import { createArsenal, WEAPONS, SHOP } from './arsenal.js'
 import { createActors, gunFor } from './actors.js'
 import { createRunner } from './race.js'
 import { CONTACT } from './story.js'
+import { wetRoad } from './wetroad.js'
 
 const PI = Math.PI
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -299,6 +300,11 @@ export function startGame(ctx) {
     },
     onThunder: (d) => audio.thunder(d),
   })
+
+  // Rain makes the road glossy, with streaks of reflected light.
+  const wet = wetRoad(ctx.ground[0])
+  const glints = new Float32Array(7 * (ctx.lampHeads.length + 400))
+  const skyFallback = new T.Color(0x8090a0)
 
   const poles = createPoles(ctx, phys, env, (p) => {
     if (J.car?.body === p.car || Math.hypot(cam.position.x - p.x, cam.position.z - p.z) < 45)
@@ -635,6 +641,15 @@ export function startGame(ctx) {
       }
       const lvl = c.burnt ? (clock - c.fire < HP.FUSE + 12 ? 2 : 0) : HP.smokeLevel(c.hp)
       if (lvl && cam.position.distanceTo(c.obj.position) < 140) effects.carSmoke(c.obj, lvl, dt)
+      // Spray off wet tyres and smoke from sliding ones, for cars near the camera.
+      if (!c.burnt && c.state !== 'parked' && cam.position.distanceTo(c.obj.position) < 70) {
+        const h = hazardFor(c)
+        if (h.speed > 4) {
+          const slip = Math.abs(c.body.velocity.x * h.sx + c.body.velocity.z * h.sz)
+          const spin = c === J.car && held('Space') && playing()
+          effects.tyres(c.obj, h.speed, slip, spin, env.weather.wet || 0, dt)
+        }
+      }
     }
     health.update(dt)
     if (health.dead && !J.down) goDown('ko')
@@ -1029,7 +1044,8 @@ export function startGame(ctx) {
 
   // The heads-up display: cash, stars, health, the car's condition and the objective.
   const starEls = [...document.querySelectorAll('#stars svg')]
-  let shownStars = -1
+  let shownStars = -1,
+    shownWeapon = ''
   function hudTick(dt) {
     if (save.cash !== lastCash) {
       $('#cash').classList.remove('bump')
@@ -1049,12 +1065,15 @@ export function startGame(ctx) {
     $('#armor').style.width = health.armor + '%'
     const armed = arsenal.armed && !J.car && mode === 'play'
     document.body.classList.toggle('armed', armed)
-    const wtext = arsenal.armed
-      ? arsenal.weapon.name + '  ' + (arsenal.reloading ? 'reloading' : arsenal.clip() + ' / ' + arsenal.reserve())
-      : Object.keys(arsenal.owned).length
-        ? 'Fists · Tab to draw'
-        : ''
-    if ($('#weapon').textContent !== wtext) $('#weapon').textContent = wtext
+    const wid = arsenal.armed ? arsenal.weapon.id : 'fists'
+    if (wid !== shownWeapon) {
+      shownWeapon = wid
+      $('#wicon use').setAttribute('href', '#i-' + wid)
+      $('#weapon').title = arsenal.weapon.name
+    }
+    const wtext = arsenal.armed ? (arsenal.reloading ? 'reload' : arsenal.clip() + ' / ' + arsenal.reserve()) : ''
+    if ($('#ammo').textContent !== wtext) $('#ammo').textContent = wtext
+    $('#weapon').classList.toggle('reload', !!arsenal.reloading)
     $('#health').classList.toggle('car', !!J.car)
     if (J.car) $('#carhp i').style.width = Math.max(0, J.car.hp) + '%'
     hurtFlash = Math.max(0, hurtFlash - dt * 1.5)
@@ -1860,9 +1879,14 @@ export function startGame(ctx) {
       }
     }
 
-    // Car lights
-    heads.visible = tails.visible = beams.visible = lights > 0.02
-    if (lights > 0.02) {
+    // Car lights: on at night, and in rain or fog by day.
+    const carLit = Math.max(
+      env.state.lights,
+      (env.weather.wet || 0) * 0.85,
+      clamp(((env.weather.fog || 0) - 0.003) / 0.004, 0, 1) * 0.8,
+    )
+    heads.visible = tails.visible = beams.visible = carLit > 0.02
+    if (carLit > 0.02) {
       const hp = heads.geometry.attributes.position,
         tp = tails.geometry.attributes.position
       let i = 0
@@ -1896,8 +1920,8 @@ export function startGame(ctx) {
       }
       lastLights = Math.min(LIGHT_CAP, lightCars.length) * 2
       hp.needsUpdate = tp.needsUpdate = true
-      heads.material.opacity = lights
-      tails.material.opacity = lights
+      heads.material.opacity = carLit
+      tails.material.opacity = carLit
       let k = 0
       beams.count = Math.min(LIGHT_CAP, lightCars.length)
       for (let c of lightCars) {
@@ -1909,13 +1933,13 @@ export function startGame(ctx) {
         k++
       }
       beams.instanceMatrix.needsUpdate = true
-      beamMat.opacity = lights * 0.42
+      beamMat.opacity = carLit * 0.42 * Math.max(lights, 0.4)
     }
     if (J.car) {
       const o = J.car.obj
       spot.position.set(2.3, 0.8, 0).applyMatrix4(o.matrixWorld)
       spotTarget.position.set(18, -0.6, 0).applyMatrix4(o.matrixWorld)
-      spot.intensity = lights * 55
+      spot.intensity = Math.max(lights, carLit * 0.45) * 55
     } else spot.intensity = 0
 
     // HUD
@@ -1984,6 +2008,28 @@ export function startGame(ctx) {
     }
     const hour = env.state.hour
     audio.listen(cam)
+    // Reflections on the wet road: street lamps when lit, and every car's head and tail lights.
+    const wetness = env.weather.wet || 0
+    let gn = 0
+    if (wetness > 0.01) {
+      const put = (x, y, z, k, r, g, b) => {
+        if (gn * 7 >= glints.length) return
+        glints.set([x, y, z, k, r, g, b], gn * 7)
+        gn++
+      }
+      if (lights > 0.02) for (const [, , hx, hz] of ctx.lampHeads) put(hx, 5.38, hz, lights * 0.55, 1, 0.74, 0.45)
+      if (heads.visible) {
+        const hp = heads.geometry.attributes.position,
+          tp = tails.geometry.attributes.position
+        for (let i = 0; i < lastLights; i++) {
+          if (hp.getY(i) < -40) continue
+          put(hp.getX(i), hp.getY(i), hp.getZ(i), carLit * 0.6, 1, 0.93, 0.8)
+          put(tp.getX(i), tp.getY(i), tp.getZ(i), carLit * 0.55, 1, 0.12, 0.06)
+        }
+      }
+    }
+    wet.update(wetness, scene.fog ? scene.fog.color : skyFallback, cam, glints, gn)
+    ctx.scenery?.setDetail(fx.quality !== 'classic')
     fx.render(dt, {
       play: mode === 'play' && !paused,
       night: env.state.night,
@@ -2136,6 +2182,8 @@ export function startGame(ctx) {
     fx,
     poles,
     quickDrive,
+    scenery: ctx.scenery,
+    wet,
     toggleCar,
     passCar,
     env,

@@ -81,7 +81,7 @@ function pool(scene, n, additive) {
 
 export function createEffects(scene, cam, renderer) {
   const buf = new T.Vector2()
-  const smoke = pool(scene, 700, false),
+  const smoke = pool(scene, 1200, false),
     fire = pool(scene, 400, true)
   const flash = new T.PointLight(0xffa040, 0, 40, 1.6)
   scene.add(flash)
@@ -119,6 +119,26 @@ export function createEffects(scene, cam, renderer) {
   // Puff of tyre smoke or dust.
   function puff(x, y, z) {
     smoke.emit(x, y, z, (R() - 0.5) * 1.5, 0.6, (R() - 0.5) * 1.5, 1.2, 0.8, 2.6, [0.85, 0.85, 0.85], 0.35)
+  }
+
+  // Tyres: a fine mist kicked up off wet roads, and white smoke when the tyres slide.
+  // obj is the car; speed in m/s; slip is the sideways speed; wet 0..1.
+  function tyres(obj, speed, slip, spin, wet, dt) {
+    const mist = wet > 0.25 ? Math.min(1, (speed - 5) / 20) * wet : 0
+    const burn = Math.max(0, (slip - 3.5) / 6, spin ? Math.min(1, speed / 10) : 0) * (1 - wet * 0.6)
+    if (mist <= 0 && burn <= 0) return
+    for (const s of [-1, 1]) {
+      if (mist > 0 && R() < mist * 34 * dt) {
+        tmp.set(-1.75, 0.25, s * 0.8).applyMatrix4(obj.matrixWorld)
+        const vx = (tmp.x - obj.position.x) * 0.6,
+          vz = (tmp.z - obj.position.z) * 0.6
+        smoke.emit(tmp.x, tmp.y, tmp.z, vx + (R() - 0.5), 0.5 + R() * 0.5, vz + (R() - 0.5), 0.7 + R() * 0.5, 0.9, 3.2 + mist * 2, [0.78, 0.82, 0.86], 0.18 + mist * 0.14)
+      }
+      if (burn > 0 && R() < burn * 30 * dt) {
+        tmp.set(-1.35, 0.2, s * 0.8).applyMatrix4(obj.matrixWorld)
+        smoke.emit(tmp.x, tmp.y, tmp.z, (R() - 0.5) * 1.2, 0.7, (R() - 0.5) * 1.2, 1.6 + R(), 0.7, 3.8, [0.9, 0.9, 0.9], 0.32 * Math.min(1, burn + 0.3))
+      }
+    }
   }
 
   // Bullet tracers: short-lived bright lines from the muzzle to the hit.
@@ -219,5 +239,5 @@ export function createEffects(scene, cam, renderer) {
     flashT = Math.max(0, flashT - dt)
     flash.intensity = flashT > 0 ? 900 * flashT * flashT : 0
   }
-  return { carSmoke, explode, puff, setMarkers, update, tracer, muzzle, impact }
+  return { carSmoke, explode, puff, setMarkers, update, tracer, muzzle, impact, tyres }
 }
