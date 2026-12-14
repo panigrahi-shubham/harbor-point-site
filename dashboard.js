@@ -7,7 +7,7 @@ export function dashboard({ $, shore, streets, rows }) {
     pointer = new T.Vector3()
   let last = -5,
     timeout
-  function map(p, cam, cars) {
+  function map(p, cam, cars, blips, t) {
     const k = ctx,
       { x, z } = p
     cam.getWorldDirection(pointer)
@@ -64,10 +64,64 @@ export function dashboard({ $, shore, streets, rows }) {
     for (let car of cars) {
       const { x: cx, z: cz } = car.body.position
       if (Math.hypot(x - cx, z - cz) > 95) continue
-      k.fillStyle = car.state ? '#ffe8a1' : '#10242c'
+      const cop = car.state === 'police'
+      k.fillStyle = cop
+        ? Math.floor(t * 4) % 2
+          ? '#ff3b3b'
+          : '#3b6bff'
+        : car.state === 'racer'
+          ? '#ff9a3c'
+          : car.state
+            ? '#ffe8a1'
+            : '#10242c'
       k.beginPath()
-      k.arc(cx, cz, 1.68, 0, 6.284)
+      k.arc(cx, cz, cop ? 2.6 : 1.68, 0, 6.284)
       k.fill()
+    }
+    // Blips: mission starts, objectives and services. Far ones sit on the rim of the map.
+    const rot = -a - Math.PI / 2,
+      cr = Math.cos(rot),
+      sr = Math.sin(rot)
+    k.setTransform(1, 0, 0, 1, 0, 0)
+    for (const b of blips || []) {
+      const dx = (b.x - x) * 1.94,
+        dz = (b.z - z) * 1.94
+      let sx = dx * cr - dz * sr,
+        sy = dx * sr + dz * cr
+      const d = Math.hypot(sx, sy),
+        rim = 152
+      if (d > rim) {
+        if (!b.edge) continue
+        sx *= rim / d
+        sy *= rim / d
+      }
+      sx += 180
+      sy += 180
+      k.lineWidth = 4
+      k.strokeStyle = '#0d1d25'
+      k.fillStyle = b.color
+      k.beginPath()
+      if (b.kind === 'target') {
+        k.arc(sx, sy, 11, 0, 6.284)
+        k.stroke()
+        k.fill()
+        k.fillStyle = '#0d1d25'
+        k.beginPath()
+        k.arc(sx, sy, 4, 0, 6.284)
+        k.fill()
+      } else if (b.kind === 'next') {
+        k.arc(sx, sy, 7, 0, 6.284)
+        k.stroke()
+        k.fill()
+      } else {
+        k.roundRect(sx - 12, sy - 12, 24, 24, 6)
+        k.stroke()
+        k.fill()
+        k.fillStyle = '#0d1d25'
+        k.font = 'bold 16px system-ui'
+        k.textAlign = 'center'
+        k.fillText(b.label || '', sx, sy + 6)
+      }
     }
     k.setTransform(1, 0, 0, 1, 180, 180)
     k.beginPath()
@@ -95,7 +149,7 @@ export function dashboard({ $, shore, streets, rows }) {
     k.fillStyle = 'white'
     k.fillText('N', 0, 7)
   }
-  function draw(mode, J, env, p, cam, cars, t, paused) {
+  function draw(mode, J, env, p, cam, cars, t, paused, blips) {
     const inGame = mode === 'play',
       car = !!J.car
     document.body.classList.toggle('driving', inGame && car)
@@ -138,7 +192,7 @@ export function dashboard({ $, shore, streets, rows }) {
     if ($('#district').textContent !== name) $('#district').textContent = name
     $('#sub').textContent = inGame ? (car ? 'Driving' : J.inWater ? 'Swimming' : 'On foot') : 'Free roam'
     if (inGame && (t - last > 0.045 || paused)) {
-      map(p, cam, cars)
+      map(p, cam, cars, blips, t)
       last = t
     }
     if (car && inGame) {

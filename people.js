@@ -1,4 +1,4 @@
-// Low-poly people: John (the player) and the pedestrians of Harbor Point.
+// Low-poly people: Nico (the player) and the pedestrians of Harbor Point.
 import * as T from 'three'
 
 const box = new T.BoxGeometry(1, 1, 1)
@@ -128,15 +128,16 @@ export function animate(h, dt, speed, opts = {}) {
   }
 }
 
-export const JOHN = {
-  skin: 0xc58c66,
-  hair: 0x2b1d14,
-  top: 0x6b4128,
-  shirt: 0xf1ede4,
-  sleeve: 0x6b4128,
-  legs: 0x2f4a6b,
-  shoes: 0x1c1d20,
-  glasses: true,
+export const HERO_NAME = 'Nico'
+export const HERO = {
+  skin: 0xb8805c,
+  hair: 0x16110d,
+  top: 0x1f3d3a,
+  shirt: 0xe9e3d4,
+  sleeve: 0x1f3d3a,
+  legs: 0x2b2e33,
+  shoes: 0xe8e6e0,
+  glasses: false,
 }
 
 const SKIN = [0xf1c6a5, 0xd9a07b, 0xb57b55, 0x8d5a3b, 0x6a4028, 0xe8b894]

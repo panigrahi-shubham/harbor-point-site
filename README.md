@@ -1,6 +1,25 @@
-# Harbor Point v3.1 · Verdant Pass
+# Harbor Point v4.0 · Phase 1
 
-Open **Harbor-Point-v3.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+Open **Harbor-Point-v4.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+
+## Phase 1: jobs, police and cash
+
+You play as **Nico**. Walk or drive into a yellow marker to start a job. Markers show on the map as yellow squares; the objective appears at the top of the screen and its target is marked on the map and in the world.
+
+| Job | What you do | Pay |
+| --- | --- | --- |
+| Borrowed Wheels | Steal the teal coupe in Old Town, lose the police, deliver it to the Docklands garage | $300 plus up to $300 for the car's condition |
+| Mountain Run | Drive the delivery car to the lookout at the top of Verdant Pass in 80 seconds | $400 plus $6 per second to spare |
+| Heat Wave | Take the getaway car, lose a two-star chase, hide it in the Docklands lock-up | $750 |
+| Coastline Sprint | Race two rivals along the coast road and through Old Town; only first place pays | $600 |
+
+Jobs can be replayed. Press **X** to give one up. Progress, cash and best times are saved in the browser. Pause to see them, or to start a new game.
+
+**Health.** Nico is hurt by crashes, by being hit by cars, by long falls and by explosions. Health slowly comes back to half after a while. At zero he is knocked out and wakes up at the hospital on the east promenade, minus a $100 bill.
+
+**Cars.** Every car has a condition bar. Damaged cars smoke and lose power; a wrecked car catches fire and explodes a few seconds later, damaging everything nearby. Get out with **E**.
+
+**Wanted level.** Stealing a car in front of witnesses or police, running people over, ramming police cars and causing crashes near police raise the wanted level, up to three stars. One, two or four patrol cars come after you along the roads. Stay out of sight until the flashing stars clear. If police box you in while you are stopped, or catch you on foot, you are arrested and fined $150 at the station on the west promenade. You can take a stopped patrol car, but that is a crime too.
 
 ## Take the mountain road
 
@@ -15,14 +34,15 @@ Streetlights break when struck by a moving physics car. The pole falls, sparks s
 | Control | Action |
 | --- | --- |
 | G | Start or restart the mountain drive |
-| Enter | Play as John or resume from the aerial view |
+| Enter | Play as Nico or resume from the aerial view |
 | W A S D or arrows | Walk relative to the camera, or accelerate, reverse and steer |
 | Shift | Run or increase the car's top speed |
 | Space | Jump on foot, use the handbrake in a car, or pause in Explore |
 | E | Enter a nearby parked or stopped car, or get out |
+| X | Give up the current job |
 | C | Toggle the hood camera in a car |
 | Q | Kick a prop or shove a car |
-| R | Return John to the promenade, or flip a car upright |
+| R | Return Nico to the promenade, or flip a car upright |
 | M | Mute or restore the sound |
 | V | Switch between Enhanced and Classic graphics |
 | P | Pause or resume during play |
@@ -44,7 +64,7 @@ Drag to look around and scroll to zoom. Right-drag to pan in Explore. Touch devi
 
 Click the clock to adjust time, day length, weather and volume. Sound starts with the first click, tap or keypress. The engine runs through a six-speed gearbox: revs climb in each gear, dip on each upshift, and crackle when you lift off at high revs. The speedometer shows the current gear. Throttle opens up the engine tone and adds intake and turbo whistle. Tyres roar with speed, hiss with spray on wet roads, and squeal when you brake hard or slide. Crashes are placed left or right of the camera and fade with distance, and glass rattles on hard hits. A shared outdoor reverb sits under impacts, doors, surf and thunder. Birds sing by day, gulls call near the coast and crickets chirp at night; wildlife goes quiet in rain and snow. Rain drums on the roof when you are inside a car. The speaker button mutes all audio. Rain, fog, snow and the day cycle also affect mountain visibility.
 
-John, the pedestrians, the traffic, the loose objects and the day and night cycle from v2 are included. Physics and vehicle handling are arcade-style. NPC traffic uses the original town routes. The mountain road is available for free driving.
+Nico, the pedestrians, the traffic, the loose objects and the day and night cycle from v2 are included. Physics and vehicle handling are arcade-style. NPC traffic uses the original town routes. The mountain road is available for free driving.
 
 ## Source and tests
 
@@ -56,7 +76,7 @@ npm test
 npm run build
 ```
 
-The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. The build creates Harbor-Point-v3.html.
+The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The build creates Harbor-Point-v4.html. Set `DEBUG=1` for an unminified build.
 
 | File | Purpose |
 | --- | --- |
@@ -69,7 +89,15 @@ The tests check the road surface and lane clearance, simulate a vehicle hitting 
 | fx.js | Tone mapping, bloom, colour grade, speed blur and camera shake |
 | sound.js | Web Audio synthesis, gearbox, reverb, stereo placement, wildlife and volume |
 | shell.html, dashboard.js | Interface, mini-map and instruments |
-| people.js, npc.js, props.js | John, pedestrians and movable objects |
+| people.js, npc.js, props.js | Nico, pedestrians and movable objects |
+| health.js | Player health, car damage, engine power, smoke and blast rules |
+| wanted.js | Wanted stars, cooldowns and escaping |
+| police.js | Patrol car spawning, pursuit, line of sight and arrests |
+| roads.js | Road graph of the town, coast road and pass, with shortest routes |
+| pilot.js, drive.js | AI steering, route following, overtaking and the shared car handling |
+| missions.js, race.js | Mission framework, the four jobs and race opponents |
+| save.js | Cash, finished jobs and best times in local storage |
+| effects.js | Smoke, fire, explosions and mission markers |
 | test.mjs, build.mjs | Physics checks and single-file build |
 
 Three.js and cannon-es are distributed under the MIT license. Both license texts are included in the ZIP and in the HTML bundle.

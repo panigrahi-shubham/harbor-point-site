@@ -1,4 +1,4 @@
-// Pedestrians: they stroll the promenade, the beach and the town pavements, wave at John,
+// Pedestrians: they stroll the promenade, the beach and the town pavements, wave at Nico,
 // jump out of the way of fast cars, and tumble (then get back up) if they are hit.
 import * as T from 'three'
 import { makeHuman, animate, randomLook } from './people.js'
@@ -90,7 +90,7 @@ export function createNPCs(ctx, phys, rnd) {
     return a + d * k
   }
 
-  function ragdoll(n, vx, vy, vz) {
+  function ragdoll(n, vx, vy, vz, by = null) {
     const b = new C.Body({
       mass: 65,
       material: M.prop,
@@ -109,7 +109,7 @@ export function createNPCs(ctx, phys, rnd) {
     n.mode = 'rag'
     n.timer = 2.2
     n.h.shadow.visible = false
-    ctx.onHit && ctx.onHit(n)
+    ctx.onHit && ctx.onHit(n, by)
   }
   const q = new T.Quaternion(),
     up = new T.Quaternion(),
@@ -144,7 +144,7 @@ export function createNPCs(ctx, phys, rnd) {
 
   const tmpV = new T.Vector3()
   function update(dt, info) {
-    const { john, hazards } = info
+    const { hero, hazards } = info
     for (let n of list) {
       if (n.mode === 'rag') {
         const b = n.body
@@ -195,7 +195,7 @@ export function createNPCs(ctx, phys, rnd) {
       }
       if (hit) {
         const v = hit.body.velocity
-        ragdoll(n, v.x * 1.05 + (rnd() - 0.5), 3 + hit.speed * 0.18, v.z * 1.05 + (rnd() - 0.5))
+        ragdoll(n, v.x * 1.05 + (rnd() - 0.5), 3 + hit.speed * 0.18, v.z * 1.05 + (rnd() - 0.5), hit.body)
         continue
       }
       if (threat && n.mode !== 'flee') {
@@ -203,17 +203,17 @@ export function createNPCs(ctx, phys, rnd) {
         n.timer = 1.6
       }
       n.waveCd -= dt
-      const jx = john.x - n.x,
-        jz = john.z - n.z,
+      const jx = hero.x - n.x,
+        jz = hero.z - n.z,
         jd = Math.hypot(jx, jz)
-      if (n.mode === 'walk' && john.onFoot && jd < 2.6 && john.speed < 1 && n.waveCd <= 0) {
+      if (n.mode === 'walk' && hero.onFoot && jd < 2.6 && hero.speed < 1 && n.waveCd <= 0) {
         n.mode = 'wave'
         n.timer = 2.6
         n.waveCd = 25
         ctx.onGreet && ctx.onGreet(n)
       }
-      // Step around John when he walks into someone.
-      if (john.onFoot && jd < 0.75 && jd > 0.01) {
+      // Step around Nico when he walks into someone.
+      if (hero.onFoot && jd < 0.75 && jd > 0.01) {
         n.off += (-jx * -n.dz + -jz * n.dx) > 0 ? dt * 2 : -dt * 2
       }
 
@@ -265,7 +265,7 @@ export function createNPCs(ctx, phys, rnd) {
         if (n.mode === 'walk') n.off *= 1 - Math.min(1, dt * 0.35)
       }
       place(n, dt)
-      // Face the walking direction, or John while waving.
+      // Face the walking direction, or Nico while waving.
       let goal = Math.atan2(n.dx * n.dir, n.dz * n.dir)
       if (n.mode === 'wave') goal = Math.atan2(jx, jz)
       if (n.mode === 'flee' && threat) goal = Math.atan2(threat.fx * Math.sign(threat.vf || 1), threat.fz * Math.sign(threat.vf || 1)) + Math.PI
@@ -283,5 +283,5 @@ export function createNPCs(ctx, phys, rnd) {
     place(n, 0)
     return n
   }
-  return { list, update, spawnDriver, paths }
+  return { list, update, spawnDriver, paths, ragdoll }
 }

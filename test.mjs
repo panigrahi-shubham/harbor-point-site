@@ -95,3 +95,166 @@ assert.ok(mat.determinant() > 0.99)
   assert.equal(engine(15, 0, g2).gear, g2, 'no hunting between gears')
 }
 console.log('Pass surface, lane clearance, pole impact, power cut, removal and repeat drive-through and gearbox passed.')
+
+// ---------- Phase 1 game systems ----------
+import { createWanted, evadeTime, UNITS } from './wanted.js'
+import * as HP from './health.js'
+import * as Save from './save.js'
+import { buildRoads, STREETS, ROWS } from './roads.js'
+import { nextOnRoute, routeSpeed, laneTarget } from './pilot.js'
+import { createMissions, MISSIONS } from './missions.js'
+
+// Wanted level: heat becomes stars, cooldowns stop double counting, hiding clears it.
+{
+  const w = createWanted()
+  assert.equal(w.add(0.5, 'jack', 3, 0), false)
+  assert.equal(w.stars, 0)
+  assert.equal(w.add(0.5, 'jack', 3, 1), false, 'cooldown blocks repeat')
+  assert.equal(w.add(1, 'ped', 3, 1), true)
+  assert.equal(w.stars, 1)
+  w.add(5, 'ram', 3, 2)
+  assert.equal(w.stars, 3, 'capped at three stars')
+  for (let t = 0; t < evadeTime(3) - 1; t += 0.5) assert.equal(w.update(0.5, false), null)
+  w.update(0.5, true)
+  assert.equal(w.unseen, 0, 'being seen resets the escape timer')
+  let cleared = null
+  for (let t = 0; t <= evadeTime(3) + 0.5 && !cleared; t += 0.5) cleared = w.update(0.5, false)
+  assert.equal(cleared, 'cleared')
+  assert.equal(w.stars, 0)
+  assert.deepEqual(UNITS.length, 4)
+}
+// Health: hits, knockout, regeneration up to half.
+{
+  const h = HP.createHealth()
+  assert.equal(h.hurt(40), false)
+  assert.equal(h.hp, 60)
+  h.hurt(30)
+  for (let i = 0; i < 400; i++) h.update(0.05)
+  assert.equal(h.hp, HP.REGEN_TO)
+  assert.equal(h.hurt(80), true)
+  assert.equal(h.dead, true)
+  h.revive()
+  assert.equal(h.hp, 100)
+  assert.equal(HP.runOverDamage(2), 0)
+  assert.ok(HP.runOverDamage(20) > 100 - 1)
+  assert.equal(HP.fallDamage(-8), 0)
+  assert.ok(HP.fallDamage(-20) > 50)
+  assert.equal(HP.carDamage(3), 0)
+  assert.ok(HP.carDamage(10) > 10 && HP.carDamage(10) < 30, 'a 36 km/h knock is a dent')
+  assert.ok(HP.carDamage(30) > 100, 'a 108 km/h crash wrecks a car')
+  assert.equal(HP.enginePower(100), 1)
+  assert.equal(HP.enginePower(0), 0)
+  assert.ok(HP.enginePower(15) < 1)
+  assert.deepEqual([100, 40, 10, 0].map(HP.smokeLevel), [0, 1, 2, 3])
+}
+// Save: round trip, bad data, fees never go negative.
+{
+  const mem = new Map()
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) }
+  const s = Save.load(storage)
+  assert.equal(s.cash, Save.START_CASH)
+  Save.earn(s, 500)
+  s.done.mountain = true
+  Save.store(s, storage)
+  const t = Save.load(storage)
+  assert.equal(t.cash, Save.START_CASH + 500)
+  assert.equal(t.done.mountain, true)
+  assert.equal(Save.charge(t, 10000), Save.START_CASH + 500)
+  assert.equal(t.cash, 0)
+  mem.set(Save.SAVE_KEY, '{oops')
+  assert.equal(Save.load(storage).cash, Save.START_CASH)
+  assert.equal(Save.money(1250), '$1,250')
+}
+// Road graph: every node reachable, the pass is connected, crossings sit on streets and rows.
+{
+  const roads = buildRoads()
+  const all = roads.nodes
+  const from = roads.nearest(-30, 20)
+  for (const n of all) assert.ok(roads.path(from, n), 'unreachable node ' + n.x + ',' + n.z)
+  const top = roads.nearest(-850, -90)
+  assert.equal(top.tag, 'pass')
+  const r = roads.path(roads.nearest(128, -137), top)
+  assert.ok(r.some((n) => n.x === -217 && n.z === -96), 'route to the pass leaves town on the -96 row')
+  for (const n of all.filter((n) => n.tag === 'cross')) assert.ok(STREETS.includes(n.x) && ROWS.includes(n.z))
+}
+// AI route following: passes corners only after reaching them, and slows for them.
+{
+  const route = [
+    { x: 0, z: 0 },
+    { x: 50, z: 0 },
+    { x: 50, z: 50 },
+  ]
+  assert.equal(nextOnRoute(route, 1, { x: 30, z: 3 }), 1, 'does not cut the corner')
+  assert.equal(nextOnRoute(route, 1, { x: 46, z: 1 }), 2)
+  assert.equal(nextOnRoute(route, 1, { x: 52, z: 1 }), 2, 'passed the corner')
+  assert.ok(routeSpeed(route, 1, { x: 45, z: 0 }) < 14, 'slow near a right angle')
+  assert.ok(routeSpeed(route, 1, { x: -100, z: 0 }) > 25, 'fast far from it')
+  const lane = laneTarget(route, 1)
+  assert.equal(lane.x, 50)
+  assert.ok(lane.z > 0, 'right-hand lane when heading +x')
+}
+// Missions: a scripted run through Mountain Run with a fake game.
+{
+  const save = Save.fresh()
+  let pos = { x: 0, z: 0 },
+    car = null,
+    clock = 0
+  const spawned = []
+  const api = {
+    save,
+    persist() {},
+    pos: () => pos,
+    car: () => car,
+    speed: () => 0,
+    stars: () => 0,
+    setStars() {},
+    spawnCar(o) {
+      const c = { hp: 100, body: { position: { x: o.x, z: o.z } } }
+      spawned.push(c)
+      return c
+    },
+    clearArea() {},
+    startRace: () => ({ racers: [], go() {} }),
+    endRace() {},
+    freeze() {},
+    toast() {},
+    banner() {},
+    sound() {},
+    clock: () => clock,
+    canStart: () => true,
+  }
+  const m = createMissions(api)
+  assert.equal(m.starts().length, MISSIONS.length)
+  const def = MISSIONS.find((d) => d.id === 'mountain')
+  pos = def.start
+  m.update(0.1)
+  assert.equal(m.active.def.id, 'mountain')
+  assert.match(m.view().text, /Get in/)
+  car = spawned[0]
+  m.update(0.1)
+  assert.equal(m.view().left, 80)
+  m.update(10)
+  assert.ok(Math.abs(m.view().left - 70) < 1e-6)
+  pos = { x: -857, z: -89.5 }
+  m.update(0.1)
+  assert.equal(m.active, null)
+  assert.equal(save.done.mountain, true)
+  assert.ok(save.cash > Save.START_CASH + 400)
+  // Running out of time fails the job and pays nothing.
+  const cash = save.cash
+  pos = def.start
+  car = null
+  m.update(0.1)
+  car = spawned[1]
+  m.update(0.1)
+  m.update(81)
+  assert.equal(m.active, null)
+  assert.equal(save.cash, cash)
+  // A wrecked mission car fails Borrowed Wheels.
+  pos = MISSIONS[0].start
+  m.update(0.1)
+  spawned.at(-1).hp = -5
+  m.update(0.1)
+  assert.equal(m.active, null)
+}
+console.log('Wanted level, health, car damage, save, road graph, AI routing and missions passed.')

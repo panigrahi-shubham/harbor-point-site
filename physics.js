@@ -102,6 +102,10 @@ export function createPhysics(ctx) {
   function sync(body, obj, offset = null) {
     synced.push({ body, obj, offset })
   }
+  function unsync(body) {
+    const i = synced.findIndex((s) => s.body === body)
+    if (i >= 0) synced.splice(i, 1)
+  }
   const tmp = new C.Vec3()
   function update() {
     for (let s of synced) {
@@ -135,5 +139,5 @@ export function createPhysics(ctx) {
     world.raycastClosest(from, to, { collisionFilterMask: mask, skipBackfaces: true }, ray)
     return ray.hasHit ? ray.hitPointWorld : null
   }
-  return { C, world, M, G, fixed, sync, update, groundBelow, rayHit, landEdge, sandEdge, yawQ }
+  return { C, world, M, G, fixed, sync, unsync, update, groundBelow, rayHit, landEdge, sandEdge, yawQ }
 }

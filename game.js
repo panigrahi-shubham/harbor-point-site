@@ -3,13 +3,22 @@ import { soundscape } from './sound.js'
 import { dashboard } from './dashboard.js'
 import { createFX } from './fx.js'
 import { bend } from './highlands.js'
-// Harbor Point: play as John. Physics, driving, traffic, pedestrians, day and night, weather.
+// Harbor Point: play as Nico. Physics, driving, traffic, pedestrians, day and night, weather.
 import * as T from 'three'
 import { createPhysics, G, ALL, SAND } from './physics.js'
 import { createEnvironment } from './env.js'
-import { makeHuman, animate, JOHN } from './people.js'
+import { makeHuman, animate, HERO, HERO_NAME } from './people.js'
 import { createProps } from './props.js'
 import { createNPCs } from './npc.js'
+import { drive } from './drive.js'
+import { buildRoads } from './roads.js'
+import { createWanted } from './wanted.js'
+import { createPolice, liveried } from './police.js'
+import { createRace } from './race.js'
+import { createMissions } from './missions.js'
+import { createEffects } from './effects.js'
+import * as HP from './health.js'
+import * as Save from './save.js'
 
 const PI = Math.PI
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -78,14 +87,16 @@ export function startGame(ctx) {
     phys.sync(b, obj, new C.Vec3(0, COM, 0))
     return b
   }
+  const byBody = new Map()
   function addParked(obj) {
     const c = { obj, body: carBody(obj, false), state: 'parked', home: [obj.position.clone(), obj.rotation.y] }
     c.body.sleep()
     cars.push(c)
+    byBody.set(c.body, c)
     return c
   }
   parked.forEach(addParked)
-  // A few cars parked on the beach near John, and in some driveways.
+  // A few cars parked on the beach near Nico, and in some driveways.
   const extra = (x, z, yaw, paint) => {
     const o = new T.Mesh(ctx.vehicle(paint), ctx.carMat)
     o.position.set(x, 0, z)
@@ -120,6 +131,7 @@ export function startGame(ctx) {
   const lanes = new Map()
   for (let c of traffic) {
     c.body = carBody(c.obj, true)
+    byBody.set(c.body, c)
     c.state = null
     c.key = c.type === 'coast' ? 'c' + c.s : 'r' + c.z
     if (!lanes.has(c.key)) lanes.set(c.key, [])
@@ -167,11 +179,50 @@ export function startGame(ctx) {
     b.quaternion.setFromAxisAngle(Yc, yaw)
     c.state = null
     c.speed = 0
+    repair(c)
+  }
+  const burntMat = new T.MeshLambertMaterial({ vertexColors: true, color: 0x2a2624 })
+  function repair(c) {
+    c.hp = HP.CAR_HP
+    c.fire = null
+    c.burnt = false
+    c.obj.material = ctx.carMat
+  }
+  // Cars made during play: mission cars, police and racers. They sit on the road surface.
+  function spawnCar({ x, z, yaw = 0, paint, police = false, clear = 0 }) {
+    if (clear) clearArea(x, z, clear)
+    const o = extra(x, z, yaw, paint)
+    o.position.y = 0.17
+    if (police) liveried(o)
+    const c = addParked(o)
+    c.home = null
+    c.temp = false
+    wireCar(c)
+    c.body.wakeUp()
+    return c
+  }
+  function removeCar(c) {
+    if (c === J.car) return
+    world.removeBody(c.body)
+    phys.unsync(c.body)
+    scene.remove(c.obj)
+    byBody.delete(c.body)
+    const i = cars.indexOf(c)
+    if (i >= 0) cars.splice(i, 1)
+  }
+  // Move traffic out of the way, and tidy up spare cars, before placing something at x, z.
+  function clearArea(x, z, r) {
+    for (const c of [...cars]) {
+      const p = c.body.position
+      if (Math.hypot(p.x - x, p.z - z) > r || c === J.car) continue
+      if (c.state === null) c.u += c.s * (r * 2 + 30)
+      else if (c.temp) removeCar(c)
+    }
   }
 
-  // ---------- John ----------
-  const john = makeHuman(JOHN)
-  scene.add(john.root)
+  // ---------- Nico ----------
+  const hero = makeHuman(HERO)
+  scene.add(hero.root)
   const spawnX = -30,
     spawnT = tangent(spawnX)
   const spawn = new C.Vec3(spawnX, 0.2, shore(spawnX) - 6.2 / Math.cos(spawnT))
@@ -198,12 +249,12 @@ export function startGame(ctx) {
     car: null,
     speed: 0,
   }
-  john.root.rotation.y = J.yaw
+  hero.root.rotation.y = J.yaw
 
   // Labels and messages
   const label = document.createElement('div')
-  label.id = 'john'
-  label.textContent = 'John'
+  label.id = 'hero'
+  label.textContent = HERO_NAME
   document.body.append(label)
   let toastTimer = 0
   function toast(t, s = 2.6) {
@@ -219,13 +270,17 @@ export function startGame(ctx) {
       onGreet: () => {
         if (mode === 'play' && rnd() < 0.7)
           toast(
-            ['“Hi John!”', '“Morning, John.”', '“Nice glasses.”', '“Lovely day by the sea.”'][
+            ['“Hi Nico!”', '“Morning, Nico.”', '“Nice jacket.”', '“Lovely day by the sea.”'][
               Math.floor(rnd() * 4)
             ],
             2,
           )
       },
-      onHit: () => mode === 'play' && toast('Ouch! Watch the pavement, John.', 2),
+      onHit: (n, by) => {
+        if (mode !== 'play' || !J.car || by !== J.car.body) return
+        toast('Ouch! Watch the pavement, Nico.', 2)
+        crime(1, 'ped', 4)
+      },
     },
     phys,
     rnd,
@@ -249,16 +304,76 @@ export function startGame(ctx) {
       fx.bump(Math.min(0.8, p.speed / 30))
     }
   })
-  for (const c of cars)
+  // Collisions are queued during the physics step and handled after it.
+  const hits = []
+  function wireCar(c) {
+    c.hp = HP.CAR_HP
+    c.power = 1
     c.body.addEventListener('collide', (e) => {
-      if (c !== J.car || e.body.collisionFilterGroup === G.GROUND || !e.body.collisionResponse) return
-      const v = Math.abs(e.contact.getImpactVelocityAlongNormal())
+      const g = e.body.collisionFilterGroup
+      if (g === G.GROUND || g === G.PROP || g === G.RAG || g === G.PLAYER || !e.body.collisionResponse) return
+      // One car can touch another at several shapes at once; keep the hardest hit per pair.
+      const v = Math.abs(e.contact.getImpactVelocityAlongNormal()),
+        h = hits.find((x) => x[0] === c && x[2] === e.body)
+      if (h) h[1] = Math.max(h[1], v)
+      else hits.push([c, v, e.body])
+    })
+  }
+  for (const c of cars) wireCar(c)
+  function handleHits() {
+    for (const [c, v, other] of hits) {
+      const was = c.hp
+      c.hp -= HP.carDamage(v) * (c === J.car ? 1 : c.armor ?? 1)
+      if (c !== J.car) continue
       if (v > 1.6) {
         audio.impact(v, false, c.body.position)
         fx.bump(Math.min(1, v / 14))
         if (v > 5) panel.flash()
       }
-    })
+      if (hurt(HP.crashDamage(v))) toast('Nico was knocked out in the crash.', 2)
+      const o = byBody.get(other)
+      if (o && v > 3) {
+        // Only when Nico is the one doing the ramming.
+        if (o.state === 'police' && Math.abs(c.vf || 0) > 6) crime(1, 'ram', 4)
+        else if (o.state === null && v > 4.5 && policeNear(60)) crime(0.5, 'crash', 3)
+      }
+      if (was > 0 && c.hp <= 0) toast('The engine is on fire. Get out!', 3)
+    }
+    hits.length = 0
+  }
+  // A car on fire explodes after a short fuse, hurting and pushing everything nearby.
+  function explodeCar(c) {
+    c.burnt = true
+    c.hp = Math.min(c.hp, 0)
+    c.obj.material = burntMat
+    if (c.state === null) toDynamic(c, 'wreck')
+    const b = c.body,
+      p = b.position
+    b.wakeUp()
+    b.applyImpulse(new C.Vec3((Math.random() - 0.5) * 2500, 9000, (Math.random() - 0.5) * 2500), new C.Vec3(p.x + 0.8, p.y, p.z + 0.3))
+    effects.explode(p.x, p.y, p.z)
+    audio.explosion(p)
+    fx.bump(Math.max(0.15, 1 - cam.position.distanceTo(c.obj.position) / 60))
+    const me = J.car ? J.car.body : jb
+    const d = J.car === c ? 0 : Math.hypot(me.position.x - p.x, me.position.z - p.z)
+    if (hurt(HP.blastDamage(d)) && !J.down) toast('Caught in the blast.', 2)
+    for (const o of cars) {
+      if (o === c) continue
+      const q = o.body.position,
+        dd = Math.hypot(q.x - p.x, q.z - p.z)
+      if (dd > 8) continue
+      o.hp -= 45 * (1 - dd / 8)
+      if (o.state === null) toDynamic(o, 'wreck')
+      o.body.wakeUp()
+      const k = (1 - dd / 8) * 6000
+      o.body.applyImpulse(new C.Vec3(((q.x - p.x) / (dd || 1)) * k, k * 0.6, ((q.z - p.z) / (dd || 1)) * k))
+    }
+    if (!J.car && d < 9) jb.velocity.set(((jb.position.x - p.x) / (d || 1)) * 9, 6, ((jb.position.z - p.z) / (d || 1)) * 9)
+    for (const n of npcs.list) {
+      const dd = Math.hypot(n.x - p.x, n.z - p.z)
+      if (dd < 9 && !n.body && n.mode !== 'rag') npcs.ragdoll(n, ((n.x - p.x) / (dd || 1)) * 7, 6, ((n.z - p.z) / (dd || 1)) * 7)
+    }
+  }
   // Headlight and tail light glows, plus light pools in front of moving cars.
   const lightCars = cars
   const glowTex = (() => {
@@ -291,8 +406,14 @@ export function startGame(ctx) {
     scene.add(p)
     return p
   }
-  const heads = mkPoints(lightCars.length * 2, 0xfff1cf, 1.5),
-    tails = mkPoints(lightCars.length * 2, 0xff3a26, 0.9)
+  // Room for the cars made during play: police, racers and mission cars.
+  const LIGHT_CAP = lightCars.length + 40
+  const heads = mkPoints(LIGHT_CAP * 2, 0xfff1cf, 1.5),
+    tails = mkPoints(LIGHT_CAP * 2, 0xff3a26, 0.9)
+  for (const p of [heads, tails]) {
+    const a = p.geometry.attributes.position
+    for (let i = 0; i < a.count; i++) a.setY(i, -50)
+  }
   const beamMat = new T.MeshBasicMaterial({
     map: (() => {
       const c = document.createElement('canvas')
@@ -312,14 +433,309 @@ export function startGame(ctx) {
     polygonOffset: true,
     polygonOffsetFactor: -4,
   })
-  const beams = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-PI / 2), beamMat, lightCars.length)
+  const beams = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-PI / 2), beamMat, LIGHT_CAP)
   beams.frustumCulled = false
   beams.renderOrder = 3
   scene.add(beams)
+  let lastLights = LIGHT_CAP * 2
   const spot = new T.SpotLight(0xfff1d6, 0, 60, 0.55, 0.65, 1.1)
   const spotTarget = new T.Object3D()
   scene.add(spot, spotTarget)
   spot.target = spotTarget
+
+  // ---------- Game: health, wanted level, police, missions and cash ----------
+  const effects = createEffects(scene, cam, renderer)
+  const roads = buildRoads()
+  const save = Save.load()
+  const persist = () => Save.store(save)
+  const health = HP.createHealth()
+  const wanted = createWanted()
+  const police = createPolice({ roads, spawnCar, removeCar, drive, phys, cam, cars })
+  let race = null,
+    frozen = false,
+    fallHurt = 0,
+    hurtFlash = 0
+  J.down = null
+  // Where Nico wakes up after a knockout or an arrest.
+  // Both are on the promenade, where the camera has a clear view.
+  const onPromenade = (x) => ({ x, z: shore(x) - 6.2 / Math.cos(tangent(x)), yaw: tangent(x) + PI / 2 })
+  const HOSPITAL = { ...onPromenade(95), label: 'H', color: '#ff6b6b' }
+  const STATION = { ...onPromenade(-160), label: 'P', color: '#6b9bff' }
+
+  function hurt(amount) {
+    if (!amount || J.down || mode !== 'play') return false
+    hurtFlash = Math.min(1, hurtFlash + amount / 30)
+    return health.hurt(amount)
+  }
+  function crime(amount, kind, cooldown = 3) {
+    if (J.down) return
+    if (wanted.add(amount, kind, cooldown, clock)) {
+      audio.sfx('radio')
+      toast(wanted.stars === 1 ? 'The police are on their way.' : 'Wanted level ' + wanted.stars + '.', 2)
+    }
+  }
+  function policeNear(r) {
+    const p = J.car ? J.car.body.position : jb.position
+    return police.units.some((u) => u.c.state === 'police' && Math.hypot(u.c.body.position.x - p.x, u.c.body.position.z - p.z) < r)
+  }
+  // Hit by a car while on foot.
+  let runOverT = 0
+  jb.addEventListener('collide', (e) => {
+    const g = e.body.collisionFilterGroup
+    if (g !== G.CAR && g !== G.TRAFFIC) return
+    const v = Math.hypot(e.body.velocity.x - jb.velocity.x, e.body.velocity.z - jb.velocity.z)
+    if (v < 3 || clock < runOverT) return
+    runOverT = clock + 0.6
+    fallHurt += HP.runOverDamage(v)
+    jb.velocity.set(e.body.velocity.x * 0.7, 4 + v * 0.15, e.body.velocity.z * 0.7)
+  })
+
+  const banner = (() => {
+    let t = 0
+    const el = $('#banner')
+    function show(title, sub = '', secs = 3, cls = '') {
+      el.querySelector('h1').textContent = title
+      el.querySelector('p').textContent = sub
+      el.className = 'on ' + cls
+      t = secs
+    }
+    show.tick = (dt) => {
+      if (t > 0 && (t -= dt) <= 0) el.classList.remove('on')
+    }
+    return show
+  })()
+
+  const missions = createMissions({
+    save,
+    persist,
+    pos: () => (J.car ? J.car.body.position : jb.position),
+    car: () => J.car,
+    speed: () => (J.car ? Math.abs(J.car.vf || 0) : Math.hypot(jb.velocity.x, jb.velocity.z)),
+    stars: () => wanted.stars,
+    setStars: (n) => wanted.set(n),
+    spawnCar,
+    clearArea,
+    startRace(route, checkpoints, grid) {
+      race = createRace({ route, checkpoints, grid, spawnCar: (o) => spawnCar({ ...o, clear: 6 }), drive, phys, cars })
+      return race
+    },
+    endRace() {
+      if (race) race.end()
+      race = null
+    },
+    freeze: (v) => (frozen = v),
+    toast,
+    banner: (title, sub, secs) => banner(title, sub, secs, /failed/i.test(title) ? 'bad' : ''),
+    sound: (n) => audio.sfx(n),
+    clock: () => clock,
+    canStart: () => wanted.stars === 0 && !J.down && mode === 'play' && !flight,
+  })
+
+  // Knocked out or arrested: fade out, pay the fee and wake up at the hospital or station.
+  function goDown(kind) {
+    if (J.down) return
+    J.down = { kind, t: 0 }
+    keys.clear()
+    missions.fail(kind === 'arrest' ? 'You were arrested.' : 'You were knocked out.', true)
+    const fee = kind === 'arrest' ? 150 : 100
+    banner(kind === 'arrest' ? 'Arrested' : 'Knocked out', (kind === 'arrest' ? 'Fine ' : 'Hospital bill ') + Save.money(Math.min(fee, save.cash)), 3.2, 'bad')
+    audio.sfx('down')
+    J.down.fee = fee
+  }
+  function downTick(dt) {
+    const d = J.down
+    d.t += dt
+    if (d.t > 2 && !d.faded) {
+      d.faded = true
+      $('#fade').classList.add('on')
+    }
+    if (d.t < 3.1) return
+    const at = d.kind === 'arrest' ? STATION : HOSPITAL
+    if (J.car) exitCar()
+    const before = J.car ? null : jb.position.clone()
+    jb.position.set(at.x, 0.3, at.z)
+    jb.velocity.setZero()
+    J.yaw = at.yaw
+    hero.root.rotation.set(0, at.yaw, 0)
+    health.revive()
+    wanted.clear()
+    police.clear()
+    const paid = Save.charge(save, d.fee)
+    if (d.kind === 'arrest') save.stats.arrests++
+    else save.stats.knockouts++
+    persist()
+    J.down = null
+    hurtFlash = 0
+    // Snap the camera to Nico's new position.
+    if (before) {
+      headPos(newFocus)
+      tmpV.copy(cam.position).sub(controls.target)
+      focus.copy(newFocus)
+      controls.target.copy(newFocus)
+      cam.position.copy(newFocus).add(tmpV)
+    }
+    setTimeout(() => $('#fade').classList.remove('on'), 150)
+    toast((d.kind === 'arrest' ? 'Paid a fine of ' : 'Paid a hospital bill of ') + Save.money(paid) + '.', 3)
+  }
+
+  // Per frame, after physics: damage, fires, police, missions.
+  let tidyT = 0,
+    lastCash = save.cash
+  function gameTick(dt) {
+    handleHits()
+    if (fallHurt) {
+      if (hurt(fallHurt)) toast('Nico was knocked out.', 2)
+      fallHurt = 0
+    }
+    for (const c of cars) {
+      c.power = HP.enginePower(c.hp)
+      if (c.hp <= 0 && !c.burnt) {
+        if (c.fire == null) {
+          c.fire = clock
+          if (c.state === null) toDynamic(c, 'wreck')
+        } else if (clock - c.fire > HP.FUSE) explodeCar(c)
+      }
+      const lvl = c.burnt ? (clock - c.fire < HP.FUSE + 12 ? 2 : 0) : HP.smokeLevel(c.hp)
+      if (lvl && cam.position.distanceTo(c.obj.position) < 140) effects.carSmoke(c.obj, lvl, dt)
+    }
+    health.update(dt)
+    if (health.dead && !J.down) goDown('ko')
+    if (J.down) downTick(dt)
+    const me = J.car ? J.car.body.position : jb.position
+    const r = police.update(dt, {
+      player: me,
+      stars: wanted.stars,
+      playerCar: !!J.car,
+      speed: J.car ? Math.abs(J.car.vf || 0) : Math.hypot(jb.velocity.x, jb.velocity.z),
+    })
+    if (r === 'busted' && !J.down) goDown('arrest')
+    if (wanted.update(dt, police.seen) === 'cleared') {
+      toast('You lost the police.', 2.2)
+      audio.sfx('check')
+    }
+    if (race) race.update()
+    if (mode === 'play' && !J.down) missions.update(dt)
+    // Spare cars disappear once nobody can see them.
+    tidyT -= dt
+    if (tidyT <= 0) {
+      tidyT = 1
+      for (const c of [...cars]) {
+        if (!c.temp || c === J.car) continue
+        const p = c.body.position
+        tmpV.set(p.x, p.y, p.z).project(cam)
+        const seen = tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1
+        const d = Math.hypot(p.x - me.x, p.z - me.z)
+        if ((d > 70 && !seen) || d > 160 || p.y < -5) removeCar(c)
+      }
+      // Burnt parked cars come back once nobody is around.
+      for (const c of cars)
+        if (c.burnt && c.home && clock - c.fire > 60 && c.body.position.distanceTo(me) > 60) {
+          const [p, yaw] = c.home
+          c.body.position.set(p.x, p.y + 0.02 + COM, p.z)
+          c.body.quaternion.setFromAxisAngle(Yc, yaw)
+          c.body.velocity.setZero()
+          c.body.angularVelocity.setZero()
+          repair(c)
+        }
+    }
+    let nearest = null,
+      nd = Infinity
+    for (const u of police.units)
+      if (u.c.state === 'police') {
+        const d = cam.position.distanceTo(u.c.obj.position)
+        if (d < nd) {
+          nd = d
+          nearest = u.c.body.position
+        }
+      }
+    audio.sirenTick(dt, nearest ? Math.max(1, wanted.stars) : 0, nearest)
+    effects.update(dt)
+  }
+
+  // Markers in the world and blips on the map.
+  const blips = []
+  function markersAndBlips() {
+    blips.length = 0
+    const list = []
+    const view = missions.view()
+    if (!view) {
+      for (const m of missions.starts()) {
+        list.push({ x: m.x, z: m.z, r: 1.5, h: 5, color: m.done ? 0xc9a63c : 0xffd34d })
+        blips.push({ x: m.x, z: m.z, color: m.done ? '#c9a63c' : '#ffd34d', label: m.title[0], edge: false })
+      }
+    } else {
+      if (view.target) {
+        const big = !!view.race || !!J.car
+        list.push({ ...view.target, r: view.race ? 6 : big ? 3.4 : 1.6, h: view.race ? 9 : 6, color: view.race ? 0x5fe3ff : 0xffd34d })
+        blips.push({ ...view.target, color: '#ffd34d', kind: 'target', edge: true })
+      }
+      if (view.next) {
+        list.push({ ...view.next, r: 4.5, h: 5, color: 0x2a7f99 })
+        blips.push({ ...view.next, color: '#5fe3ff', kind: 'next', edge: false })
+      }
+    }
+    blips.push({ ...HOSPITAL, edge: false }, { ...STATION, edge: false })
+    effects.setMarkers(mode === 'play' ? list : [], clock)
+  }
+
+  // The heads-up display: cash, stars, health, the car's condition and the objective.
+  const starEls = [...document.querySelectorAll('#stars svg')]
+  let shownStars = -1
+  function hudTick(dt) {
+    if (save.cash !== lastCash) {
+      $('#cash').classList.remove('bump')
+      void $('#cash').offsetWidth
+      $('#cash').classList.add('bump')
+      if (save.cash > lastCash) audio.sfx('cash')
+      lastCash = save.cash
+    }
+    const cashText = Save.money(save.cash)
+    if ($('#cash').textContent !== cashText) $('#cash').textContent = cashText
+    if (shownStars !== wanted.stars) {
+      shownStars = wanted.stars
+      starEls.forEach((el, i) => el.classList.toggle('on', i < wanted.stars))
+    }
+    $('#stars').classList.toggle('flash', wanted.stars > 0 && !police.seen)
+    $('#health i').style.width = health.hp + '%'
+    $('#health').classList.toggle('car', !!J.car)
+    if (J.car) $('#carhp i').style.width = Math.max(0, J.car.hp) + '%'
+    hurtFlash = Math.max(0, hurtFlash - dt * 1.5)
+    const low = health.hp < 25 && !J.down ? 0.25 + 0.15 * Math.sin(clock * 6) : 0
+    $('#hurt').style.opacity = Math.max(hurtFlash * 0.8, low)
+    banner.tick(dt)
+    const view = missions.view()
+    const obj = $('#objective')
+    obj.classList.toggle('on', !!view && !view.countdown)
+    if (view) {
+      if (view.countdown) banner(String(view.countdown), '', 0.3, 'count')
+      let title = view.title
+      if (view.race) title += ' · ' + ['', '1st', '2nd', '3rd', '4th'][view.race.position] + ' of ' + view.race.of + ' · checkpoint ' + Math.min(view.race.total, view.race.cp + 1) + ' of ' + view.race.total
+      const left = view.left != null ? Math.floor(view.left / 60) + ':' + String(Math.floor(view.left % 60)).padStart(2, '0') : ''
+      if (obj.querySelector('small').textContent !== title) obj.querySelector('small').textContent = title
+      if (obj.querySelector('span').textContent !== view.text) obj.querySelector('span').textContent = view.text
+      if (obj.querySelector('b').textContent !== left) obj.querySelector('b').textContent = left
+    }
+  }
+  function progressText() {
+    const done = missions.list.filter((m) => save.done[m.id]).length
+    return (
+      'Jobs done ' + done + ' of ' + missions.list.length + ' · ' + Save.money(save.cash) + '<br>' +
+      missions.list.map((m) => (save.done[m.id] ? '✓ ' : '○ ') + m.title + (save.best[m.id] ? ' (' + save.best[m.id] + ' s)' : '')).join('<br>')
+    )
+  }
+  let resetArmed = false
+  $('#newgame').onclick = () => {
+    if (!resetArmed) {
+      resetArmed = true
+      $('#newgame').textContent = 'Click again to wipe progress'
+      return
+    }
+    resetArmed = false
+    Object.assign(save, Save.fresh())
+    persist()
+    $('#newgame').textContent = 'New game'
+    $('#progress').innerHTML = progressText()
+  }
 
   // ---------- Input ----------
   const keys = new Set()
@@ -371,6 +787,7 @@ export function startGame(ctx) {
       if (k === 'e') toggleCar()
       if (k === 'q') kick()
       if (k === 'r') reset()
+      if (k === 'x') missions.abandon()
       if (k === 'p') togglePause()
       if (e.code === 'Escape') setMode('explore')
       if (k === '?' || k === '/') $('#help').classList.toggle('open')
@@ -468,6 +885,9 @@ export function startGame(ctx) {
     $('#pause').title = paused ? 'Resume (Space / P)' : 'Pause (Space / P)'
     $('#pause').setAttribute('aria-label', $('#pause').title)
     toast(paused ? 'Paused' : 'Resumed', 1.2)
+    $('#progress').innerHTML = progressText()
+    resetArmed = false
+    $('#newgame').textContent = 'New game'
   }
   $('#pause').onclick = togglePause
   $('#full').onclick = async () => {
@@ -492,7 +912,7 @@ export function startGame(ctx) {
     document.body.classList.remove('envopen')
     document.body.classList.toggle('playing', m === 'play')
     $('#play').setAttribute('aria-pressed', m === 'play')
-    $('#play span').textContent = m === 'play' ? 'Explore' : J.car ? 'Resume drive' : 'Play as John'
+    $('#play span').textContent = m === 'play' ? 'Explore' : J.car ? 'Resume drive' : 'Play as Nico'
     $('#play').title = m === 'play' ? 'Explore (Esc)' : 'Play (Enter)'
     keys.clear()
     if (m === 'play') {
@@ -500,7 +920,7 @@ export function startGame(ctx) {
       active(-1)
       playLimits()
       headPos(focus)
-      // Fly in behind John.
+      // Fly in behind Nico.
       const back = new T.Vector3(-Math.sin(J.yaw), 0, -Math.cos(J.yaw)).multiplyScalar(8.5)
       flight = {
         from: cam.position.clone(),
@@ -541,6 +961,8 @@ export function startGame(ctx) {
         d = Math.hypot(p.x - jb.position.x, p.z - jb.position.z)
       if (Math.abs(p.y - jb.position.y - COM) > 2.5) continue
       if (c.state === null && c.speed > 2.5) continue
+      if (c.burnt || c.hp <= 0 || c.state === 'racer' || c.state === 'retreat') continue
+      if (c.state === 'police' && Math.hypot(c.body.velocity.x, c.body.velocity.z) > 2.5) continue
       if (d < bd) {
         bd = d
         best = c
@@ -556,6 +978,9 @@ export function startGame(ctx) {
   }
   $('#camera').onclick = cameraButton
   function quickDrive() {
+    if (missions.active) return toast('Finish the job first, or press X to give it up.', 2.4)
+    if (wanted.stars) return toast('Lose the police first.', 2)
+    if (J.down) return
     if (paused) togglePause()
     if (J.car) exitCar()
     setMode('play')
@@ -584,7 +1009,11 @@ export function startGame(ctx) {
     if (J.car) return exitCar()
     const c = chosen === passCar ? passCar : nearestCar()
     if (!c) return toast('No car close enough. Walk up to one and press E.')
-    if (c.state === null) {
+    if (c.state === null || c.state === 'police') {
+      const cop = c.state === 'police'
+      if (cop) crime(1, 'copcar', 5)
+      else if (policeNear(60)) crime(1, 'jack', 3)
+      else if (npcs.list.some((n) => Math.hypot(n.x - jb.position.x, n.z - jb.position.z) < 25)) crime(0.5, 'jack', 3)
       // Take a car from the traffic: the driver jumps out and runs off.
       const b = c.body
       b.quaternion.vmult(new C.Vec3(0, 0, -1.6), v3)
@@ -593,15 +1022,18 @@ export function startGame(ctx) {
           ? npcs.paths[0]
           : npcs.paths.find((p) => p.type === 'row' && Math.abs(p.z - c.z) < 7) || npcs.paths[0]
       npcs.spawnDriver(b.position.x + v3.x, b.position.z + v3.z, path)
-      toDynamic(c, 'stolen')
-      toast('“Hey! That’s my car!”', 2.2)
+      if (cop) {
+        c.state = 'stolen'
+        c.since = clock
+      } else toDynamic(c, 'stolen')
+      toast(cop ? '“Officer down! He took the patrol car!”' : '“Hey! That’s my car!”', 2.2)
     }
     J.car = c
     audio.door()
     resize()
     c.state = c.state === 'parked' ? 'driven' : c.state
     world.removeBody(jb)
-    john.root.visible = false
+    hero.root.visible = false
     c.body.wakeUp()
     playLimits()
     controls.minDistance = 6
@@ -626,7 +1058,7 @@ export function startGame(ctx) {
     }
     jb.velocity.set(b.velocity.x * 0.5, 2, b.velocity.z * 0.5)
     world.addBody(jb)
-    john.root.visible = true
+    hero.root.visible = true
     J.yaw = Math.atan2(v3.x, v3.z)
     J.car = null
     audio.door()
@@ -635,7 +1067,7 @@ export function startGame(ctx) {
     $('#camera').setAttribute('aria-pressed', 'false')
     if (c.state === 'driven') c.state = 'parked'
     playLimits()
-    if (speed > 8) toast('John bails out!', 1.6)
+    if (speed > 8) toast('Nico bails out!', 1.6)
   }
   function kick() {
     if (J.car || J.kick > 0) return
@@ -687,9 +1119,10 @@ export function startGame(ctx) {
       b.angularVelocity.setZero()
       toast('Car flipped back onto its wheels.', 1.6)
     } else {
+      if (wanted.stars) return toast('Not while the police are after you.', 2)
       jb.position.copy(spawn)
       jb.velocity.setZero()
-      toast('John is back on the promenade.', 1.6)
+      toast('Nico is back on the promenade.', 1.6)
     }
   }
 
@@ -714,11 +1147,15 @@ export function startGame(ctx) {
       b.angularVelocity.setZero()
     }
     if (J.car) driveCar(J.car, dt)
-    else walkJohn(dt)
+    else walkHero(dt)
+    const me = J.car ? J.car.body.position : jb.position
+    police.step(dt, me, !!J.car)
+    if (race) race.step(dt, missions.view()?.race?.cp ?? 0)
     // Cars nobody is driving have their handbrake on.
     for (let c of cars) {
       const b = c.body
       if (!c.state || c === J.car || b.sleepState === C.Body.SLEEPING) continue
+      if (c.state === 'police' || c.state === 'retreat' || c.state === 'racer') continue
       b.quaternion.vmult(upv.set(0, 1, 0), upv)
       if (upv.y < 0.6 || b.position.y > 1.6) continue
       b.quaternion.vmult(fwd.set(1, 0, 0), fwd)
@@ -744,13 +1181,19 @@ export function startGame(ctx) {
     }
   })
 
-  function walkJohn(dt) {
+  function walkHero(dt) {
     const p = jb.position,
       v = jb.velocity
     const gy = phys.groundBelow(p.x, p.y + 0.4, p.z, 0.62, G.GROUND | G.STATIC | G.PROP | G.CAR | G.TRAFFIC)
     J.grounded = gy !== null && gy > p.y - 0.16 && v.y < 2.5
     if (gy !== null) J.groundY = gy
     J.inWater = p.y < -0.62 && !J.grounded
+    // Fall damage on landing.
+    if (!J.grounded && !J.inWater) J.minVy = Math.min(J.minVy || 0, v.y)
+    else {
+      if (J.grounded && J.minVy < -11) fallHurt = HP.fallDamage(J.minVy)
+      J.minVy = 0
+    }
     const [ax, ay] = playing() ? axis() : [0, 0]
     // Movement is relative to where the camera looks.
     const cx = controls.target.x - cam.position.x,
@@ -785,40 +1228,26 @@ export function startGame(ctx) {
     }
     if (J.grounded && v.y < 0) v.y = Math.max(v.y, -1)
   }
-  const playing = () => mode === 'play' && !flight
+  const playing = () => mode === 'play' && !flight && !J.down
 
   function driveCar(c, dt) {
-    const b = c.body
-    b.quaternion.vmult(fwd.set(1, 0, 0), fwd)
-    b.quaternion.vmult(side.set(0, 0, 1), side)
-    b.quaternion.vmult(upv.set(0, 1, 0), upv)
-    const gy = phys.groundBelow(b.position.x, b.position.y, b.position.z, 1.05, G.GROUND | G.STATIC)
-    const onWheels = gy !== null && upv.y > 0.55
     const [ax, ay] = playing() ? axis() : [0, 0]
-    const v = b.velocity,
-      vf = v.dot(fwd),
-      vs = v.dot(side)
-    c.vf = vf
-    if (onWheels) {
-      const hand = held('Space') && playing()
-      const max = run() ? 42 : 34
-      let a = 0
-      if (ay > 0) a = vf < max ? 15 * (1 - Math.max(0, vf) / (max * 1.15)) + 3 : 0
-      else if (ay < 0) a = vf > 0.8 ? -26 : vf > -11 ? -9 : 0
-      else a = -Math.sign(vf) * Math.min(Math.abs(vf), 2.2)
-      if (hand) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, 9)
-      v.x += fwd.x * a * dt
-      v.y += fwd.y * a * dt
-      v.z += fwd.z * a * dt
-      const grip = hand ? 1.4 : 8.5
-      const k = Math.min(1, grip * dt)
-      v.x -= side.x * vs * k
-      v.z -= side.z * vs * k
-      // Steering turns faster at low speed and gently at high speed.
-      const steer = -ax
-      const want = steer * 1.85 * clamp(vf / 5, -1, 1) * (1 / (1 + Math.abs(vf) / 30)) * (hand ? 1.35 : 1)
-      b.angularVelocity.y += (want - b.angularVelocity.y) * Math.min(1, 9 * dt)
-      b.wakeUp()
+    const r = drive(
+      c.body,
+      {
+        throttle: ay > 0 ? 1 : ay < 0 ? -1 : 0,
+        steer: ax,
+        hand: (held('Space') && playing()) || frozen,
+        boost: run(),
+        power: c.power,
+      },
+      dt,
+      phys,
+    )
+    c.vf = r.vf
+    if (frozen) {
+      c.body.velocity.x = c.body.velocity.z = 0
+      c.body.angularVelocity.y = 0
     }
   }
   const run = () => held('ShiftLeft', 'ShiftRight') || touch.run
@@ -882,7 +1311,8 @@ export function startGame(ctx) {
   function frame(now) {
     const dt = clamp((now - before) / 1000, 0, 0.05)
     before = now
-    if (!paused) {
+    if (!paused) for (let k = 0; k < (window.harbor?.turbo || 1); k++) simulate(dt)
+    function simulate(dt) {
       clock += dt
       for (let c of crashQueue) {
         if (!c.state) {
@@ -924,8 +1354,9 @@ export function startGame(ctx) {
           p.body.sleep()
         }
       }
+      gameTick(dt)
       if (J.car && J.car.body.position.y < -2.2) {
-        toast('The car sank. John swims for the beach.', 2.4)
+        toast('The car sank. Nico swims for the beach.', 2.4)
         const c = J.car
         exitCar()
         jb.position.y = -1
@@ -938,7 +1369,7 @@ export function startGame(ctx) {
         if (h.speed > 2.5) hazards.push(h)
       }
       npcs.update(dt, {
-        john: {
+        hero: {
           x: jb.position.x,
           z: jb.position.z,
           onFoot: !J.car,
@@ -948,22 +1379,26 @@ export function startGame(ctx) {
         camDist2: (x, z) => (x - cam.position.x) ** 2 + (z - cam.position.z) ** 2,
       })
     }
-    // John
+    // Nico
     if (!J.car) {
-      john.root.position.set(jb.position.x, jb.position.y, jb.position.z)
+      hero.root.position.set(jb.position.x, jb.position.y, jb.position.z)
       const sp = Math.hypot(jb.velocity.x, jb.velocity.z)
       J.speed = sp
-      let d = J.yaw - john.root.rotation.y
+      let d = J.yaw - hero.root.rotation.y
       d = Math.atan2(Math.sin(d), Math.cos(d))
-      john.root.rotation.y += d * Math.min(1, dt * 12)
+      hero.root.rotation.y += d * Math.min(1, dt * 12)
       J.kick = Math.max(0, J.kick - dt)
-      animate(john, paused ? 0 : dt, sp, {
+      if (J.down) {
+        hero.root.rotation.x += (-1.45 - hero.root.rotation.x) * Math.min(1, dt * 6)
+        hero.root.position.y += 0.25
+      } else hero.root.rotation.x = 0
+      animate(hero, paused ? 0 : dt, J.down ? 0 : sp, {
         air: !J.grounded && !J.inWater && jb.velocity.y > -6 && Math.abs(jb.position.y - J.groundY) > 0.35,
         swim: J.inWater,
         kick: J.kick > 0 ? 1 - J.kick / 0.35 : 0,
       })
-      john.shadow.position.y = J.groundY - jb.position.y + 0.04
-      john.shadow.visible = !J.inWater && jb.position.y - J.groundY < 4
+      hero.shadow.position.y = J.groundY - jb.position.y + 0.04
+      hero.shadow.visible = !J.inWater && jb.position.y - J.groundY < 4
     }
 
     env.update(dt, !paused)
@@ -1018,7 +1453,7 @@ export function startGame(ctx) {
     }
     controls.update(dt)
     if (cam.position.y < 0.7) cam.position.y = 0.7
-    // Keep the camera on John's side of walls: pull it in front of the first building it would pass through.
+    // Keep the camera on Nico's side of walls: pull it in front of the first building it would pass through.
     let restore = null
     if (mode === 'play' && !flight) {
       const hit = phys.rayHit(controls.target, cam.position)
@@ -1041,8 +1476,15 @@ export function startGame(ctx) {
         tp = tails.geometry.attributes.position
       let i = 0
       for (let c of lightCars) {
+        if (i >= LIGHT_CAP * 2) break
         const o = c.obj,
-          on = c.state === null || c === J.car || (c.state === 'wreck' && clock - c.since < 6)
+          on =
+            !c.burnt &&
+            (c.state === null ||
+              c === J.car ||
+              c.state === 'police' ||
+              c.state === 'racer' ||
+              (c.state === 'wreck' && clock - c.since < 6))
         o.updateMatrixWorld()
         for (let s of [-1, 1]) {
           if (on) {
@@ -1057,12 +1499,19 @@ export function startGame(ctx) {
           i++
         }
       }
+      for (; i < Math.min(LIGHT_CAP * 2, lastLights); i++) {
+        hp.setXYZ(i, 0, -50, 0)
+        tp.setXYZ(i, 0, -50, 0)
+      }
+      lastLights = Math.min(LIGHT_CAP, lightCars.length) * 2
       hp.needsUpdate = tp.needsUpdate = true
       heads.material.opacity = lights
       tails.material.opacity = lights
       let k = 0
+      beams.count = Math.min(LIGHT_CAP, lightCars.length)
       for (let c of lightCars) {
-        const on = c.state === null || c === J.car
+        if (k >= LIGHT_CAP) break
+        const on = !c.burnt && (c.state === null || c === J.car || c.state === 'police' || c.state === 'racer')
         if (on) {
           beams.setMatrixAt(k, m4.multiplyMatrices(c.obj.matrixWorld, beamLocal))
         } else beams.setMatrixAt(k, m4.makeScale(0, 0, 0))
@@ -1094,7 +1543,7 @@ export function startGame(ctx) {
       if (J.car) {
         const up = new C.Vec3()
         J.car.body.quaternion.vmult(new C.Vec3(0, 1, 0), up)
-        prompt = up.y < 0.4 ? 'Upside down. Press R to flip the car' : ''
+        prompt = up.y < 0.4 ? 'Upside down. Press R to flip the car' : J.car.hp <= 0 ? 'The car is on fire! Press E to get out' : ''
       } else if (J.inWater) prompt = 'Swimming. Head back to the beach'
       else {
         const c = nearestCar()
@@ -1111,14 +1560,14 @@ export function startGame(ctx) {
       helpTimer -= dt
       if (helpTimer <= 0) $('#help').classList.remove('open')
     }
-    // Name tag over John while exploring.
+    // Name tag over Nico while exploring.
     if (mode === 'explore' && !J.car) {
       tmpV.set(jb.position.x, jb.position.y + 2.25, jb.position.z).project(cam)
       const vis =
         tmpV.z < 1 &&
         Math.abs(tmpV.x) < 1 &&
         Math.abs(tmpV.y) < 1 &&
-        cam.position.distanceTo(john.root.position) < 220
+        cam.position.distanceTo(hero.root.position) < 220
       label.style.display = vis ? 'block' : 'none'
       if (vis)
         label.style.transform = `translate(${((tmpV.x + 1) / 2) * innerWidth}px, ${((1 - tmpV.y) / 2) * innerHeight}px) translate(-50%, -100%)`
@@ -1132,7 +1581,9 @@ export function startGame(ctx) {
       cam.position.copy(car.localToWorld(new T.Vector3(1.21, 1.22, 0)))
       cam.lookAt(car.localToWorld(new T.Vector3(16, 1.48, 0)))
     }
-    panel.draw(mode, J, env, atPlayer, cam, cars, clock, paused)
+    markersAndBlips()
+    hudTick(paused ? 0 : dt)
+    panel.draw(mode, J, env, atPlayer, cam, cars, clock, paused, blips)
     // Field of view widens with speed in the chase view.
     const kmh = mode === 'play' && J.car ? Math.abs(J.car.vf || 0) : 0
     const fov = baseFov + (J.car && !inSeat ? Math.min(9, Math.max(0, kmh - 8) * 0.27) : 0)
@@ -1305,6 +1756,21 @@ export function startGame(ctx) {
     toast,
     phys,
     G,
+    health,
+    wanted,
+    police,
+    missions,
+    save,
+    spawnCar,
+    explodeCar,
+    effects,
+    roads,
+    get race() {
+      return race
+    },
+    get clock() {
+      return clock
+    },
   }
   requestAnimationFrame(frame)
 }

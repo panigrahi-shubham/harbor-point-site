@@ -37,7 +37,9 @@ export function soundscape($) {
     birdT = 2,
     gullT = 4,
     crickT = 1,
-    popT = 0
+    popT = 0,
+    siren = null,
+    sirenT = 0
   const ear = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }
   const button = $('#audio'),
     volume = $('#volume')
@@ -132,6 +134,24 @@ export function soundscape($) {
     whine.start()
     return { parts, filter, out, intake, whine, whineG }
   }
+  // Police siren: a square wave through a band-pass, placed at the nearest patrol car.
+  function buildSiren() {
+    const f = ac.createBiquadFilter(),
+      g = ac.createGain(),
+      p = ac.createStereoPanner ? ac.createStereoPanner() : null
+    f.type = 'bandpass'
+    f.frequency.value = 1100
+    f.Q.value = 0.9
+    g.gain.value = 0
+    const o = osc('square', 800, f)
+    f.connect(g)
+    if (p) g.connect(p).connect(master)
+    else g.connect(master)
+    const send = ac.createGain()
+    send.gain.value = 0.25
+    g.connect(send).connect(verbSend)
+    return { o, g, p }
+  }
   function init() {
     if (!ac) {
       const Audio = window.AudioContext || window.webkitAudioContext
@@ -166,6 +186,7 @@ export function soundscape($) {
       spray = hiss('highpass', 3200, 0.6)
       skid = hiss('bandpass', 1190, 3.2)
       eng = buildEngine()
+      siren = buildSiren()
       sync()
     }
     if (ac.state === 'suspended') ac.resume().catch(() => {})
@@ -356,9 +377,55 @@ export function soundscape($) {
       }
     } else steps = 0
   }
+  // level: 0 silent, otherwise the wanted level. at: nearest police car.
+  function sirenTick(dt, level, at) {
+    if (!siren || !ac) return
+    sirenT += dt * (level >= 3 ? 2.6 : 1)
+    const t = ac.currentTime
+    // A slow wail, or a fast yelp at three stars.
+    const w = level >= 3 ? Math.abs(((sirenT * 1.6) % 2) - 1) : 0.5 + 0.5 * Math.sin(sirenT * 2.6)
+    siren.o.frequency.setTargetAtTime(640 + w * 720, t, 0.02)
+    const { pan, near } = place(at)
+    if (siren.p) siren.p.pan.setTargetAtTime(pan, t, 0.05)
+    gain(siren.g, level && at ? 0.075 * near : 0, 0.15)
+  }
+  function explosion(at) {
+    const { pan, near } = place(at),
+      a = Math.min(1, 0.35 + near),
+      o = { pan, verb: 0.7 }
+    burst(70, 2.6, 2.4 * a, 0, 0.7, o)
+    burst(160, 1.4, 2 * a, 0, 0.8, o)
+    burst(900, 0.5, 0.9 * a, 0, 0.6, o)
+    tone(90, 28, 1.2, 1.2 * a, 0, o)
+    for (let i = 0; i < 7; i++) burst(2500 + Math.random() * 3000, 0.12, 0.25 * a, 0.15 + Math.random() * 0.8, 3, o)
+  }
+  // Interface sounds for missions and fees.
+  function sfx(name) {
+    const notes = {
+      start: [[523, 0], [659, 0.1], [784, 0.2]],
+      pass: [[523, 0], [659, 0.12], [784, 0.24], [1047, 0.36], [1319, 0.5]],
+      fail: [[392, 0], [330, 0.18], [262, 0.36]],
+      check: [[988, 0], [1319, 0.07]],
+      beep: [[660, 0]],
+      go: [[1320, 0]],
+      cash: [[1568, 0], [2093, 0.06]],
+      down: [[220, 0], [165, 0.25]],
+    }[name]
+    if (name === 'radio') {
+      // Crackle and a burst of squelch, like a police radio call.
+      for (let i = 0; i < 9; i++) burst(1700 + Math.random() * 600, 0.08, 0.16, i * 0.07, 2.5)
+      tone(1400, 1400, 0.09, 0.05, 0.68, { type: 'square' })
+      return
+    }
+    if (!notes) return
+    for (const [hz, d] of notes) tone(hz, hz * 0.995, name === 'go' ? 0.5 : 0.22, 0.16, d, { type: 'triangle' })
+  }
   return {
     tick,
     impact,
+    sirenTick,
+    explosion,
+    sfx,
     mute,
     init,
     // The camera is the listener for stereo placement.

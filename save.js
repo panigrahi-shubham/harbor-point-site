@@ -1,0 +1,49 @@
+// Saved progress: cash, finished missions and best times, kept in the browser.
+export const SAVE_KEY = 'harbor.save.v1'
+export const START_CASH = 200
+
+export function fresh() {
+  return { cash: START_CASH, done: {}, best: {}, stats: { arrests: 0, knockouts: 0, earned: 0 } }
+}
+
+export function load(storage = globalThis.localStorage) {
+  try {
+    const raw = storage?.getItem(SAVE_KEY)
+    if (!raw) return fresh()
+    const s = JSON.parse(raw)
+    const f = fresh()
+    return {
+      cash: Number.isFinite(s.cash) ? Math.max(0, Math.round(s.cash)) : f.cash,
+      done: s.done && typeof s.done === 'object' ? s.done : {},
+      best: s.best && typeof s.best === 'object' ? s.best : {},
+      stats: { ...f.stats, ...(s.stats || {}) },
+    }
+  } catch {
+    return fresh()
+  }
+}
+
+export function store(save, storage = globalThis.localStorage) {
+  try {
+    storage?.setItem(SAVE_KEY, JSON.stringify(save))
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Fees take what the player can pay and never go below zero.
+export function charge(save, amount) {
+  const paid = Math.min(save.cash, Math.max(0, Math.round(amount)))
+  save.cash -= paid
+  return paid
+}
+
+export function earn(save, amount) {
+  const n = Math.max(0, Math.round(amount))
+  save.cash += n
+  save.stats.earned += n
+  return n
+}
+
+export const money = (n) => '$' + Math.round(n).toLocaleString('en-US')

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Harbor Point · Verdant Pass</title>
+    <title>Harbor Point · Phase 1</title>
     <style>
       * {
         box-sizing: border-box;
@@ -258,7 +258,7 @@
       body.playing button.v {
         opacity: 0.7;
       }
-      #john {
+      #hero {
         position: fixed;
         left: 0;
         top: 0;
@@ -364,7 +364,7 @@
         backdrop-filter: blur(18px);
         border-radius: 17px;
       }
-      body.hide :is(#tools, #brand, #map, #prompt, #toast, #john, #touch) {
+      body.hide :is(#tools, #brand, #map, #prompt, #toast, #hero, #touch) {
         display: none !important;
       }
       button {
@@ -651,7 +651,7 @@
         margin: 6px 0 20px;
         letter-spacing: -1px;
       }
-      #john {
+      #hero {
         background: var(--gold);
       }
       body.driving #tkick {
@@ -874,6 +874,197 @@
           max-height: calc(100dvh - 80px);
         }
       }
+      /* Phase 1 game HUD: cash, wanted stars, health, mission objective and banners. */
+      #status {
+        display: none;
+        position: fixed;
+        top: calc(var(--pad) + 62px);
+        right: var(--pad);
+        text-align: right;
+        pointer-events: none;
+        text-shadow: 0 2px 6px #000a;
+      }
+      body.playing #status {
+        display: block;
+      }
+      #cash {
+        font: 800 26px system-ui;
+        color: #9ef0a4;
+        letter-spacing: -0.5px;
+        font-variant-numeric: tabular-nums;
+      }
+      #cash.bump {
+        animation: bump 0.5s;
+      }
+      @keyframes bump {
+        30% {
+          transform: scale(1.18);
+        }
+      }
+      #stars {
+        display: flex;
+        justify-content: flex-end;
+        gap: 3px;
+        margin-top: 2px;
+      }
+      #stars svg {
+        width: 26px;
+        height: 26px;
+        fill: #ffffff26;
+        stroke: #0c202b;
+        stroke-width: 1.4;
+      }
+      #stars svg.on {
+        fill: #ffd34d;
+      }
+      #stars.flash svg.on {
+        animation: blink 0.6s steps(2) infinite;
+      }
+      @keyframes blink {
+        50% {
+          fill: #ffffff40;
+        }
+      }
+      #health {
+        display: none;
+        position: fixed;
+        left: var(--pad);
+        bottom: calc(var(--pad) + 176px);
+        width: 162px;
+        height: 9px;
+        border-radius: 6px;
+        background: #0c202bcc;
+        border: 1.5px solid #f6fffaa6;
+        overflow: hidden;
+      }
+      body.playing #health {
+        display: block;
+      }
+      #health i {
+        display: block;
+        height: 100%;
+        width: 100%;
+        background: linear-gradient(90deg, #e94b3c, #ff7a5c);
+        transition: width 0.2s;
+      }
+      #health.car {
+        bottom: calc(var(--pad) + 190px);
+      }
+      #carhp {
+        display: none;
+        position: fixed;
+        left: var(--pad);
+        bottom: calc(var(--pad) + 176px);
+        width: 162px;
+        height: 7px;
+        border-radius: 6px;
+        background: #0c202bcc;
+        border: 1.5px solid #f6fffaa6;
+        overflow: hidden;
+      }
+      body.playing.driving #carhp {
+        display: block;
+      }
+      #carhp i {
+        display: block;
+        height: 100%;
+        background: #7fb6ff;
+      }
+      #objective {
+        display: none;
+        position: fixed;
+        top: calc(var(--pad) + 52px);
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: min(560px, 80vw);
+        padding: 9px 18px;
+        border-radius: 14px;
+        background: #0c202be0;
+        border: 1px solid #ffd34d80;
+        font: 500 15px system-ui;
+        text-align: center;
+        pointer-events: none;
+      }
+      body.playing #objective.on {
+        display: block;
+      }
+      #objective small {
+        display: block;
+        font: 700 10.5px system-ui;
+        letter-spacing: 1.4px;
+        text-transform: uppercase;
+        color: #ffd34d;
+        margin-bottom: 2px;
+      }
+      #objective b {
+        font-variant-numeric: tabular-nums;
+        color: #ffd34d;
+        margin-left: 8px;
+      }
+      #banner {
+        position: fixed;
+        left: 50%;
+        top: 34%;
+        transform: translate(-50%, -50%);
+        text-align: center;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.4s;
+        text-shadow: 0 3px 14px #000c;
+        width: min(640px, 90vw);
+      }
+      #banner.on {
+        opacity: 1;
+      }
+      #banner h1 {
+        margin: 0;
+        font: 900 54px system-ui;
+        letter-spacing: -1.5px;
+        color: #ffd34d;
+      }
+      #banner.bad h1 {
+        color: #ff6b5a;
+      }
+      #banner p {
+        margin: 6px 0 0;
+        font: 500 17px system-ui;
+      }
+      #banner.count h1 {
+        font-size: 120px;
+      }
+      #fade {
+        position: fixed;
+        inset: 0;
+        background: #050b0e;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.8s;
+      }
+      #fade.on {
+        opacity: 1;
+      }
+      #hurt {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        box-shadow: inset 0 0 160px #d0201a;
+        opacity: 0;
+        transition: opacity 0.5s;
+      }
+      #paused .progress {
+        margin: -8px 0 16px;
+        font: 500 13px system-ui;
+        opacity: 0.85;
+        line-height: 1.6;
+      }
+      #paused .row {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+      }
+      body.hide :is(#status, #health, #carhp, #objective) {
+        display: none !important;
+      }
     </style>
   </head>
   <body>
@@ -925,11 +1116,11 @@
         </button>
       </div>
       <i></i
-      ><button id="play" title="Play as John (Enter)">
+      ><button id="play" title="Play as Nico (Enter)">
         <svg aria-hidden="true" viewBox="0 0 24 24">
           <circle cx="14" cy="4" r="2" />
           <path d="m6 13 1-4 5-2 3 4 4 1M12 7l-2 7 5 3 1 5M10 14l-2 5-4 2" /></svg
-        ><span>Play as John</span></button
+        ><span>Play as Nico</span></button
       ><button id="drive" title="Start a mountain drive (G)" aria-label="Start a mountain drive (G)">
         <svg aria-hidden="true" viewBox="0 0 24 24">
           <path d="M3 16V9l3-5h12l3 5v7H3Zm0-7h18M6 13h2m8 0h2M5 16v3h2v-3m10 0v3h2v-3" /></svg
@@ -1013,12 +1204,20 @@
         /></svg
       ><strong id="kmh">00</strong><small>KM/H</small><b id="gear">N</b>
     </div>
+    <div id="status" aria-live="polite"><div id="cash">$0</div><div id="stars" aria-label="Wanted level"><svg viewBox="0 0 24 24"><path d="m12 2.5 2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg><svg viewBox="0 0 24 24"><path d="m12 2.5 2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg><svg viewBox="0 0 24 24"><path d="m12 2.5 2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg></div></div>
+    <div id="health" aria-label="Health"><i></i></div>
+    <div id="carhp" aria-label="Car condition"><i></i></div>
+    <div id="objective" role="status"><small></small><span></span><b></b></div>
+    <div id="hurt"></div>
+    <div id="banner" role="status"><h1></h1><p></p></div>
+    <div id="fade"></div>
     <div id="edge"></div>
     <div id="paused">
       <div class="pane">
         <small>Harbor Point</small>
         <h2>Paused</h2>
-        <button id="resume">Resume</button>
+        <div class="progress" id="progress"></div>
+        <div class="row"><button id="resume">Resume</button><button id="newgame">New game</button></div>
       </div>
     </div>
     <div id="help" class="panel">
@@ -1031,6 +1230,8 @@
       <div><b>C / M</b>Hood camera / mute</div>
       <div><b>V</b>Enhanced or classic graphics</div>
       <div><b>G</b>Restart the mountain drive</div>
+      <div><b>Markers</b>Walk or drive into one to start a job</div>
+      <div><b>X</b>Give up the current job</div>
       <div><b>Mouse</b>Drag to look, wheel to zoom</div>
       <div><b>P</b>Pause · <b style="min-width: 0">Esc</b> explore</div>
     </div>

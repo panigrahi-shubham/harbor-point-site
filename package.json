@@ -1,7 +1,7 @@
 {
   "name": "harbor-point",
-  "version": "3.1.0",
-  "description": "Harbor Point with Verdant Pass, breakable streetlights, driving instruments and dynamic audio",
+  "version": "4.0.0",
+  "description": "Harbor Point phase 1: jobs, police chases, health, car damage and cash",
   "scripts": {
     "build": "node build.mjs",
     "test": "node test.mjs"

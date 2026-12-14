@@ -3,13 +3,13 @@ import fs from 'node:fs'
 const result = await build({
   entryPoints: ['town.js'],
   write: false,
-  minify: true,
+  minify: !process.env.DEBUG,
   bundle: true,
   format: 'iife',
   target: 'es2020',
 })
 fs.writeFileSync(
-  'Harbor-Point-v3.html',
+  'Harbor-Point-v4.html',
   fs
     .readFileSync('shell.html', 'utf8')
     .replace(
