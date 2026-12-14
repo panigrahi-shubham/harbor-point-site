@@ -1,0 +1,128 @@
+// Enhanced visuals: HDR rendering with tone mapping, bloom on bright lights,
+// a colour grade with vignette, speed blur, and camera shake on impacts.
+// "Classic" quality renders straight to the screen as in v3.
+import * as T from 'three'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
+
+const GRADE = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uSpeed: { value: 0 },
+    uVignette: { value: 0.32 },
+    uSat: { value: 1.08 },
+    uWarm: { value: 0 },
+    uTime: { value: 0 },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSpeed, uVignette, uSat, uWarm, uTime; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+    void main(){
+      vec2 d = vUv - .5;
+      float r = length(d);
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      // Radial speed blur, strongest at the screen edges.
+      float k = uSpeed * smoothstep(.18, .7, r) * .045;
+      if (k > .0005) {
+        vec3 acc = c;
+        for (int i = 1; i <= 6; i++) acc += texture2D(tDiffuse, vUv - d * k * float(i)).rgb;
+        c = acc / 7.;
+      }
+      // Gentle saturation and warmth.
+      float l = dot(c, vec3(.2126,.7152,.0722));
+      c = mix(vec3(l), c, uSat);
+      c *= vec3(1. + uWarm * .05, 1. + uWarm * .012, 1. - uWarm * .05);
+      // Vignette.
+      c *= 1. - uVignette * smoothstep(.32, .85, r);
+      // Fine grain hides banding in the sky and fog.
+      c += (hash(vUv * 731. + uTime) - .5) * .012;
+      gl_FragColor = vec4(c, 1.);
+    }`,
+}
+
+export function createFX(renderer, scene, cam) {
+  renderer.toneMapping = T.NeutralToneMapping
+  renderer.toneMappingExposure = 1.06
+  const rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 4 })
+  const composer = new EffectComposer(renderer, rt)
+  const render = new RenderPass(scene, cam)
+  const bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.18, 0.55, 0.92)
+  const output = new OutputPass()
+  const grade = new ShaderPass(GRADE)
+  composer.addPass(render)
+  composer.addPass(bloom)
+  composer.addPass(output)
+  composer.addPass(grade)
+
+  let quality = 'enhanced'
+  try {
+    quality = localStorage.getItem('harbor.quality') || ''
+  } catch {}
+  if (quality !== 'enhanced' && quality !== 'classic')
+    quality = innerWidth < 900 || matchMedia('(pointer: coarse)').matches ? 'classic' : 'enhanced'
+
+  let shake = 0,
+    time = 0
+  const offset = new T.Vector3()
+  const fx = {
+    get quality() {
+      return quality
+    },
+    setQuality(q) {
+      quality = q === 'classic' ? 'classic' : 'enhanced'
+      try {
+        localStorage.setItem('harbor.quality', quality)
+      } catch {}
+      fx.resize()
+    },
+    resize() {
+      const pr = renderer.getPixelRatio()
+      composer.setPixelRatio(pr)
+      composer.setSize(innerWidth, innerHeight)
+      // Bloom at half resolution keeps it cheap.
+      bloom.resolution.set(innerWidth * pr * 0.5, innerHeight * pr * 0.5)
+    },
+    // Called with impact strength; the camera shakes briefly.
+    bump(v) {
+      shake = Math.min(1, shake + v)
+    },
+    // night 0..1, speed 0..1, warm (dusk) 0..1, wet 0..1
+    render(dt, { night = 0, speed = 0, warm = 0, wet = 0, play = false } = {}) {
+      time += dt
+      shake = Math.max(0, shake - dt * 2.6)
+      let moved = false
+      if (shake > 0.002 && play) {
+        const s = shake * shake * 0.22
+        offset.set(Math.sin(time * 61) * s, Math.sin(time * 47 + 1) * s * 0.8, Math.sin(time * 53 + 2) * s)
+        cam.position.add(offset)
+        cam.updateMatrixWorld()
+        moved = true
+      }
+      if (quality === 'classic') {
+        renderer.toneMapping = T.NoToneMapping
+        renderer.render(scene, cam)
+      } else {
+        renderer.toneMapping = T.NeutralToneMapping
+        // Lamps, headlights and lit windows glow at night; the sun glints by day.
+        bloom.strength = 0.16 + night * 0.62 + wet * 0.08
+        bloom.threshold = 0.92 - night * 0.42
+        bloom.radius = 0.5 + night * 0.18
+        const u = grade.uniforms
+        u.uSpeed.value = speed
+        u.uWarm.value = warm
+        u.uSat.value = 1.08 - wet * 0.06 - night * 0.04
+        u.uVignette.value = 0.3 + night * 0.12
+        u.uTime.value = time % 100
+        composer.render(dt)
+      }
+      if (moved) {
+        cam.position.sub(offset)
+        cam.updateMatrixWorld()
+      }
+    },
+  }
+  return fx
+}

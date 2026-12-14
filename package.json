@@ -1,0 +1,16 @@
+{
+  "name": "harbor-point",
+  "version": "3.1.0",
+  "description": "Harbor Point with Verdant Pass, breakable streetlights, driving instruments and dynamic audio",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test.mjs"
+  },
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "cannon-es": "^0.20.0",
+    "esbuild": "^0.25.10",
+    "three": "^0.180.0"
+  }
+}

@@ -1,0 +1,1045 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Harbor Point · Verdant Pass</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: #98b8ce;
+        margin: 0;
+        font: 14px system-ui;
+        color: #fff;
+        overflow: hidden;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        position: absolute;
+        inset: 0;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      nav {
+        position: fixed;
+        bottom: max(20px, env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        padding: 5px;
+        background: #0c202bd9;
+        box-shadow: 0 3px 18px #152c3540;
+        border: 1px solid #ffffff38;
+        backdrop-filter: blur(15px);
+        border-radius: 30px;
+        gap: 3px;
+      }
+      button {
+        color: #fff;
+        background: transparent;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: none;
+        border-radius: 24px;
+        min-width: 36px;
+        height: 36px;
+        font: 500 13px system-ui;
+        cursor: pointer;
+        gap: 7px;
+        padding: 0 9px;
+        white-space: nowrap;
+      }
+      button:hover,
+      button:focus-visible {
+        background: #ffffff30;
+      }
+      button[aria-pressed='true'] {
+        background: #f6f4e9;
+        color: #17303b;
+      }
+      button.v {
+        padding: 0 15px;
+      }
+      svg {
+        height: 18px;
+        width: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+        stroke-width: 1.65;
+      }
+      i {
+        height: 20px;
+        border-left: 1px solid #fff4;
+        margin: 0 3px;
+      }
+      #msg {
+        position: absolute;
+        left: 50%;
+        top: 46%;
+        transform: translate(-50%, -50%);
+        text-shadow: 0 1px 5px #234;
+      }
+      body.hide nav {
+        display: none;
+      }
+      .panel {
+        background: #0c202bd9;
+        border: 1px solid #ffffff38;
+        box-shadow: 0 3px 18px #152c3540;
+        backdrop-filter: blur(15px);
+        border-radius: 16px;
+      }
+      button.play {
+        background: #f0b23a;
+        color: #1b2a33;
+        font-weight: 650;
+        padding: 0 15px;
+      }
+      button.play:hover,
+      button.play:focus-visible {
+        background: #ffc95c;
+      }
+      button.play[aria-pressed='true'] {
+        background: #f6f4e9;
+      }
+      #env {
+        position: fixed;
+        top: max(14px, env(safe-area-inset-top));
+        left: 14px;
+        width: 268px;
+        padding: 10px 12px 12px;
+        font-size: 12.5px;
+      }
+      #env .head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      #clock {
+        font: 650 22px system-ui;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.5px;
+      }
+      #wxname {
+        flex: 1;
+        text-transform: capitalize;
+        opacity: 0.85;
+      }
+      #envtoggle {
+        min-width: 30px;
+        height: 30px;
+        padding: 0;
+      }
+      #env .body {
+        margin-top: 8px;
+        display: grid;
+        gap: 9px;
+      }
+      body:not(.envopen) #env .body {
+        display: none;
+      }
+      body.envopen #envtoggle svg {
+        transform: rotate(180deg);
+      }
+      #env label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        opacity: 0.92;
+      }
+      #time {
+        width: 100%;
+        accent-color: #f0b23a;
+      }
+      select {
+        background: #ffffff1f;
+        color: #fff;
+        border: 1px solid #ffffff40;
+        border-radius: 8px;
+        padding: 3px 6px;
+        font: 12.5px system-ui;
+      }
+      select option {
+        color: #111;
+      }
+      #wx {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 4px;
+      }
+      #wx button {
+        height: 30px;
+        min-width: 0;
+        padding: 0 4px;
+        font-size: 12px;
+        border-radius: 9px;
+        background: #ffffff14;
+      }
+      #wx button[aria-pressed='true'] {
+        background: #f6f4e9;
+        color: #17303b;
+      }
+      #prompt,
+      #toast {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 8px 16px;
+        border-radius: 20px;
+        background: #0c202bd9;
+        border: 1px solid #ffffff38;
+        backdrop-filter: blur(12px);
+        font: 500 14px system-ui;
+        opacity: 0;
+        transition: opacity 0.25s;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      #prompt {
+        bottom: calc(max(20px, env(safe-area-inset-bottom)) + 58px);
+      }
+      #toast {
+        top: max(16px, env(safe-area-inset-top));
+      }
+      #prompt.on,
+      #toast.on {
+        opacity: 1;
+      }
+      #speedo {
+        position: fixed;
+        right: 18px;
+        bottom: max(20px, env(safe-area-inset-bottom));
+        padding: 8px 14px;
+        font: 500 13px system-ui;
+        display: none;
+      }
+      #speedo.on {
+        display: block;
+      }
+      #kmh {
+        font: 700 26px system-ui;
+        font-variant-numeric: tabular-nums;
+      }
+      #help {
+        position: fixed;
+        left: 14px;
+        bottom: max(20px, env(safe-area-inset-bottom));
+        padding: 10px 14px;
+        font-size: 12.5px;
+        line-height: 1.75;
+        display: none;
+      }
+      body.playing #help.open {
+        display: block;
+      }
+      #help b {
+        display: inline-block;
+        min-width: 74px;
+        color: #f6d58a;
+        font-weight: 600;
+      }
+      #helpbtn {
+        display: none;
+      }
+      body.playing #helpbtn {
+        display: flex;
+      }
+      body.playing button.v {
+        opacity: 0.7;
+      }
+      #john {
+        position: fixed;
+        left: 0;
+        top: 0;
+        padding: 3px 9px;
+        border-radius: 12px;
+        background: #f0b23a;
+        color: #1b2a33;
+        font: 650 12px system-ui;
+        pointer-events: none;
+        display: none;
+        box-shadow: 0 2px 8px #0004;
+      }
+      #touch {
+        display: none;
+      }
+      @media (pointer: coarse) {
+        body.playing #touch {
+          display: block;
+        }
+        body.playing #help {
+          display: none !important;
+        }
+      }
+      #stick {
+        position: fixed;
+        left: 22px;
+        bottom: 96px;
+        width: 124px;
+        height: 124px;
+        border-radius: 50%;
+        background: #0c202b8c;
+        border: 1px solid #ffffff40;
+        touch-action: none;
+      }
+      #knob {
+        position: absolute;
+        left: 37px;
+        top: 37px;
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        background: #f6f4e9cc;
+      }
+      .tbtn {
+        position: fixed;
+        right: 22px;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        background: #0c202bb3;
+        border: 1px solid #ffffff40;
+        font: 600 13px system-ui;
+        touch-action: none;
+      }
+      body.hide #env,
+      body.hide #help,
+      body.hide #speedo {
+        display: none !important;
+      }
+      @media (max-width: 640px) {
+        #env {
+          width: auto;
+          right: 14px;
+        }
+        button.v {
+          display: none;
+        }
+      }
+      @media (max-width: 470px) {
+        button.v {
+          padding: 0 10px;
+        }
+        button {
+          min-width: 30px;
+          padding: 0 6px;
+        }
+        nav {
+          gap: 1px;
+        }
+        i {
+          margin: 0 1px;
+        }
+      }
+
+      :root {
+        --glass: rgba(10, 29, 35, 0.91);
+        --gold: #ffcd60;
+        --line: 1px solid #ffffff2d;
+        --pad: 22px;
+      }
+      body {
+        font-family: Inter, 'Segoe UI', Arial, sans-serif;
+        user-select: none;
+        overscroll-behavior: none;
+      }
+      .pane,
+      .panel,
+      #toast,
+      #prompt {
+        border: var(--line);
+        box-shadow: 0 5px 22px #04161935;
+        background: var(--glass);
+        backdrop-filter: blur(18px);
+        border-radius: 17px;
+      }
+      body.hide :is(#tools, #brand, #map, #prompt, #toast, #john, #touch) {
+        display: none !important;
+      }
+      button {
+        font:
+          600 13px 'Segoe UI',
+          system-ui,
+          sans-serif;
+        height: 38px;
+        border-radius: 11px;
+        transition:
+          background 0.16s,
+          color 0.16s;
+        outline-offset: 3px;
+      }
+      #tools button {
+        height: 36px;
+        width: 36px;
+      }
+      #brand,
+      #tools,
+      #env {
+        position: fixed;
+        top: var(--pad);
+        left: var(--pad);
+        display: flex;
+        align-items: center;
+        height: 54px;
+        gap: 11px;
+        padding: 6px 18px 6px 9px;
+        z-index: 4;
+      }
+      #brand svg {
+        height: 39px;
+        width: 39px;
+        stroke: none;
+      }
+      #brand b {
+        font-size: 19px;
+        letter-spacing: -0.7px;
+        line-height: 21px;
+      }
+      small {
+        display: block;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        font-size: 10px;
+        font-weight: 700;
+        color: #b6c9c9;
+      }
+      #sub {
+        color: #ffda85;
+        margin-bottom: 2px;
+      }
+      #tools {
+        right: var(--pad);
+        left: auto;
+        gap: 1px;
+        padding: 7px;
+      }
+      #audio[aria-pressed] {
+        color: #fff;
+        background: transparent;
+      }
+      #audio:hover {
+        background: #ffffff29;
+      }
+      #audio[aria-pressed='true'] .muted,
+      #audio[aria-pressed='false'] .waves {
+        display: none;
+      }
+      #audio[aria-pressed='false'] {
+        color: var(--gold);
+      }
+      #env {
+        right: calc(var(--pad) + 136px);
+        left: auto;
+        width: auto;
+        display: block;
+        padding: 0;
+        height: auto;
+        max-height: calc(100dvh - 115px);
+        overflow: auto;
+      }
+      #env .head {
+        height: 52px;
+        padding: 0 10px 0 16px;
+        cursor: pointer;
+      }
+      #env .head > svg {
+        color: var(--gold);
+        width: 21px;
+        height: 21px;
+      }
+      #clock {
+        font-size: 16px;
+        font-weight: 650;
+      }
+      #wxname {
+        font-size: 13px;
+        color: #dce9ed;
+      }
+      #env .body {
+        margin: 0 15px 16px;
+        padding-top: 13px;
+        border-top: var(--line);
+        width: 248px;
+        gap: 12px;
+      }
+      input {
+        accent-color: var(--gold);
+      }
+      #volume {
+        width: 70%;
+      }
+      .volume {
+        padding-top: 10px;
+        border-top: var(--line);
+      }
+      nav.pane {
+        bottom: var(--pad);
+        padding: 7px;
+        gap: 5px;
+        max-width: calc(100% - 22px);
+        width: max-content;
+        z-index: 3;
+      }
+      #views {
+        display: flex;
+        gap: 2px;
+      }
+      #views .v {
+        display: flex;
+        font-size: 13px;
+        font-weight: 550;
+        padding: 0 14px;
+      }
+      #views button[aria-pressed='true'],
+      #camera[aria-pressed='true'] {
+        background: #ffffff24;
+        color: #fff;
+      }
+      #views .v[aria-pressed='true']::before {
+        content: '';
+        background: var(--gold);
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+      }
+      button#drive,
+      #resume {
+        background: var(--gold);
+        color: #132728;
+        padding: 0 18px;
+        font-weight: 700;
+      }
+      button#drive:hover,
+      #resume:hover {
+        background: #ffdd94;
+      }
+      #play {
+        padding: 0 13px;
+      }
+      #play[aria-pressed='true'] {
+        background: transparent;
+        color: #fff;
+      }
+      #play[aria-pressed='true']:hover {
+        background: #ffffff1c;
+      }
+      #camera,
+      body.playing :is(#views, #drive, nav i) {
+        display: none;
+      }
+      body.driving #camera {
+        display: flex;
+      }
+      #map {
+        display: none;
+        position: fixed;
+        inset: auto auto var(--pad) var(--pad);
+        width: 162px;
+        height: 162px;
+        border-radius: 50%;
+        box-shadow:
+          0 4px 20px #00111266,
+          0 0 0 4px #0c202bcc;
+        outline: 2px solid #f6fffaa6;
+        cursor: default;
+      }
+      body.playing #map {
+        display: block;
+      }
+      #speedo {
+        width: 174px;
+        height: 174px;
+        box-sizing: border-box;
+        padding: 0;
+        bottom: var(--pad);
+        right: var(--pad);
+        text-align: center;
+        background: radial-gradient(ellipse at center, #142b34f7, #0b2028df);
+        border-radius: 50%;
+        box-shadow: 0 4px 20px #03151c44;
+      }
+      #speedo svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: auto;
+        pointer-events: none;
+      }
+      #speedo #kmh {
+        display: block;
+        font:
+          italic 800 56px/1 Arial,
+          sans-serif;
+        letter-spacing: -3px;
+        padding-top: 48px;
+      }
+      #speedo small {
+        padding-top: 2px;
+        font-size: 11px;
+        color: #e5eee9;
+      }
+      #gear {
+        display: inline-block;
+        font-size: 13px;
+        padding: 2px 8px;
+        margin-top: 8px;
+        color: #132628;
+        background: var(--gold);
+        border-radius: 6px;
+      }
+      #prompt,
+      #toast {
+        border-radius: 14px;
+        font-size: 13px;
+        white-space: normal;
+        text-align: center;
+        width: max-content;
+        max-width: 82vw;
+      }
+      #toast {
+        top: 90px;
+      }
+      #help {
+        left: 50%;
+        bottom: 91px;
+        transform: translateX(-50%);
+        z-index: 4;
+        max-height: 57dvh;
+        overflow: auto;
+        padding: 14px 20px;
+      }
+      #edge {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.28s;
+        box-shadow: inset 0 0 110px #ff9c36b0;
+      }
+      .impact #edge {
+        opacity: 1;
+        transition: none;
+      }
+      #paused {
+        display: none;
+      }
+      body.paused #paused {
+        display: grid;
+        position: fixed;
+        inset: 0;
+        place-items: center;
+        background: #03121763;
+        z-index: 8;
+      }
+      #paused div {
+        text-align: center;
+        padding: 28px 48px;
+      }
+      #paused h2 {
+        font-size: 30px;
+        margin: 6px 0 20px;
+        letter-spacing: -1px;
+      }
+      #john {
+        background: var(--gold);
+      }
+      body.driving #tkick {
+        display: none;
+      }
+      @media (max-width: 780px) {
+        :root {
+          --pad: 12px;
+        }
+        #views .v {
+          padding: 0 8px;
+        }
+        #views button {
+          font-size: 12px;
+        }
+        #drive,
+        #play,
+        button#drive {
+          padding: 0 10px;
+        }
+        #map {
+          width: 119px;
+          height: 119px;
+        }
+        #speedo {
+          transform: scale(0.73);
+          transform-origin: bottom right;
+        }
+        #brand b {
+          font-size: 16px;
+        }
+        #wxname {
+          display: none;
+        }
+      }
+      @media (max-width: 620px) {
+        :root {
+          --pad: 9px;
+        }
+        #tools {
+          padding: 3px;
+          height: 43px;
+        }
+        #tools button {
+          width: 30px;
+          min-width: 30px;
+        }
+        #brand {
+          height: 43px;
+          padding: 5px 10px 5px 5px;
+          gap: 6px;
+        }
+        #brand svg {
+          width: 30px;
+          height: 30px;
+        }
+        #brand b {
+          font-size: 14px;
+          letter-spacing: -0.3px;
+          line-height: 17px;
+        }
+        #sub {
+          font-size: 8px;
+          letter-spacing: 1.2px;
+        }
+        #env {
+          right: 115px;
+          max-width: calc(100vw - 128px);
+        }
+        #env .head {
+          height: 41px;
+          padding: 0 5px 0 10px;
+          gap: 2px;
+        }
+        #env .body {
+          width: auto;
+          min-width: 170px;
+        }
+        body.envopen #env {
+          right: 9px;
+          max-width: none;
+          width: 260px;
+        }
+        #clock {
+          font-size: 12px;
+        }
+        #env .head > svg {
+          width: 16px;
+        }
+        #envtoggle {
+          min-width: 23px;
+        }
+        nav.pane {
+          flex-wrap: wrap;
+          justify-content: center;
+          width: 310px;
+          gap: 5px;
+          padding: 5px;
+        }
+        #views {
+          width: 100%;
+          justify-content: center;
+        }
+        #views button.v {
+          font-size: 12px;
+          padding: 0 6px;
+          gap: 3px;
+        }
+        #views button {
+          height: 30px;
+        }
+        nav i {
+          display: none;
+        }
+        body.playing nav.pane {
+          width: auto;
+          flex-wrap: nowrap;
+        }
+        #camera span {
+          display: none;
+        }
+        #map {
+          width: 89px;
+          height: 89px;
+          bottom: 78px;
+        }
+        #speedo {
+          bottom: 71px;
+          transform: scale(0.54);
+        }
+        #help {
+          width: 270px;
+        }
+        #toast {
+          top: 61px;
+        }
+      }
+      @media (pointer: coarse) {
+        body.playing #map {
+          top: 88px;
+          left: var(--pad);
+          width: 98px;
+          height: 98px;
+        }
+        #speedo {
+          top: 81px;
+          bottom: auto;
+          transform: scale(0.64);
+          transform-origin: right top;
+        }
+        #stick {
+          bottom: 74px;
+          left: 13px;
+        }
+        #prompt {
+          bottom: 230px;
+        }
+        #helpbtn {
+          display: none !important;
+        }
+      }
+      @media (max-height: 500px) {
+        body.playing #map {
+          top: 70px;
+          width: 74px;
+          height: 74px;
+        }
+        #speedo {
+          top: 68px;
+          transform: scale(0.48);
+        }
+        #stick {
+          bottom: 12px;
+        }
+        #touch .tbtn {
+          transform: translateY(73px);
+        }
+        #env .body {
+          gap: 7px;
+        }
+        #toast {
+          top: 70px;
+        }
+      }
+
+      @media (max-width: 365px) {
+        #brand svg {
+          display: none;
+        }
+        #brand {
+          padding-left: 10px;
+        }
+        #brand b {
+          font-size: 13px;
+        }
+        #env .head > svg {
+          display: none;
+        }
+      }
+      @media (max-width: 780px) and (min-width: 621px) {
+        #views .v {
+          font-size: 12px;
+          padding: 0 6px;
+        }
+        #drive,
+        #play,
+        button#drive {
+          font-size: 12px;
+          padding: 0 7px;
+        }
+      }
+      body.playing #tools {
+        z-index: 4;
+      }
+      #env {
+        z-index: 5;
+      }
+      @media (pointer: coarse) {
+        body.envopen #env {
+          max-height: calc(100dvh - 80px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="msg">Building Harbor Point…</div>
+    <header id="brand" class="pane">
+      <svg viewBox="0 0 44 44" aria-hidden="true">
+        <circle cx="22" cy="22" r="21" fill="#ffcb59" />
+        <circle cx="30" cy="14" r="4" fill="#fff6ca" />
+        <path d="M4 29 17 10l7 11 4-4 12 13Q22 26 4 29" fill="#123c3d" />
+        <path
+          d="m13 20 4-7 4 8-4-3zM8 31q9-3 16 0t12 0M13 35q6-2 12 0t7 0"
+          stroke="#123c3d"
+          fill="none"
+          stroke-width="1.9"
+        />
+      </svg>
+      <div><small id="sub">Free roam</small><b id="district">Harbor Point</b></div>
+    </header>
+    <div class="pane" id="tools">
+      <button id="audio" title="Mute (M)" aria-label="Mute (M)">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-4v14l-5-4H3Z" />
+          <path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14" />
+          <path class="muted" d="m16 9 6 6m0-6-6 6" />
+        </svg></button
+      ><button id="pause" title="Pause motion (Space)" aria-label="Pause motion">
+        <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3" /></svg>
+      </button>
+      <button id="full" title="Fullscreen (F)" aria-label="Fullscreen">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5" /></svg>
+      </button>
+    </div>
+    <nav aria-label="Views and game controls" class="pane">
+      <div id="views">
+        <button class="v" aria-pressed="true" title="Return to the original camera (1)">Coast</button>
+        <button class="v" aria-pressed="false" title="Visit the church (2)">Old town</button>
+        <button class="v" aria-pressed="false" title="View the Ferris wheel (3)">Pier</button>
+        <button class="v" title="Highlands (4)">Highlands</button
+        ><button
+          id="tour"
+          title="Orbit automatically (T)"
+          aria-label="Orbit automatically"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M3 11C5 5 21 5 22 12c0 5-12 7-18 3m0 0 1 4m-1-4 4-1" />
+            <circle cx="12" cy="12" r="2" />
+          </svg>
+        </button>
+      </div>
+      <i></i
+      ><button id="play" title="Play as John (Enter)">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="14" cy="4" r="2" />
+          <path d="m6 13 1-4 5-2 3 4 4 1M12 7l-2 7 5 3 1 5M10 14l-2 5-4 2" /></svg
+        ><span>Play as John</span></button
+      ><button id="drive" title="Start a mountain drive (G)" aria-label="Start a mountain drive (G)">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M3 16V9l3-5h12l3 5v7H3Zm0-7h18M6 13h2m8 0h2M5 16v3h2v-3m10 0v3h2v-3" /></svg
+        >Drive the pass</button
+      ><button id="camera" title="Hood camera (C)" aria-label="Hood camera (C)">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M3 7h4l2-3h6l2 3h4v13H3Z" />
+          <circle cx="12" cy="13" r="4" /></svg
+        ><span>Camera</span></button
+      ><button id="helpbtn" title="Controls (?)" aria-label="Show controls">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14m0 3v.01" />
+        </svg>
+      </button>
+    </nav>
+    <section id="env" class="panel" aria-label="Time and weather">
+      <div class="head">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+        </svg>
+        <span id="clock">15:30</span><span id="wxname">clear</span>
+        <button id="envtoggle" aria-label="Show time and weather settings" title="Time and weather">
+          <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+      </div>
+      <div class="body">
+        <label><b>Time of day</b></label
+        ><input id="time" type="range" min="0" max="23.99" step="0.01" value="15.5" aria-label="Time of day" />
+        <label
+          >Day length
+          <select id="speed" aria-label="Day length">
+            <option value="0">Time stopped</option>
+            <option value="1440">24 minutes</option>
+            <option value="720" selected>12 minutes</option>
+            <option value="240">4 minutes</option>
+            <option value="60">1 minute</option>
+          </select></label
+        >
+        <label
+          >Graphics
+          <select id="quality" aria-label="Graphics quality">
+            <option value="enhanced">Enhanced</option>
+            <option value="classic">Classic (faster)</option>
+          </select></label
+        >
+        <label><b>Weather</b></label>
+        <div id="wx" role="group" aria-label="Weather">
+          <button data-w="clear">Clear</button><button data-w="cloudy">Cloudy</button
+          ><button data-w="rain">Rain</button><button data-w="storm">Storm</button
+          ><button data-w="fog">Fog</button><button data-w="snow">Snow</button
+          ><button data-w="auto" style="grid-column: span 2">Auto weather</button>
+        </div>
+        <label class="volume"
+          >Volume <input id="volume" type="range" min="0" max="100" value="62" aria-label="Sound volume"
+        /></label>
+      </div>
+    </section>
+    <div id="prompt" role="status"></div>
+    <div id="toast" role="status"></div>
+    <canvas id="map" width="360" height="360" aria-label="Street map"></canvas>
+    <div id="speedo" aria-label="Vehicle speed">
+      <svg viewBox="0 0 188 160">
+        <path d="M25 139a81 81 0 1 1 138 0" stroke="#ffffff47" stroke-width="5" pathLength="100" />
+        <path
+          id="sweep"
+          d="M25 139a81 81 0 1 1 138 0"
+          stroke="#ffca53"
+          stroke-width="5"
+          pathLength="100"
+          stroke-dasharray="100"
+          stroke-dashoffset="100"
+        />
+        <path
+          d="M35 133a69.5 69.5 0 1 1 118 0"
+          stroke="#ffffffa6"
+          stroke-width="4"
+          pathLength="100"
+          stroke-dasharray=".16 3.84"
+        /></svg
+      ><strong id="kmh">00</strong><small>KM/H</small><b id="gear">N</b>
+    </div>
+    <div id="edge"></div>
+    <div id="paused">
+      <div class="pane">
+        <small>Harbor Point</small>
+        <h2>Paused</h2>
+        <button id="resume">Resume</button>
+      </div>
+    </div>
+    <div id="help" class="panel">
+      <div><b>W A S D</b>Walk or drive</div>
+      <div><b>Shift</b>Run · boost</div>
+      <div><b>Space</b>Jump · handbrake</div>
+      <div><b>E</b>Get in or out of a car</div>
+      <div><b>Q</b>Kick or shove</div>
+      <div><b>R</b>Flip the car · respawn</div>
+      <div><b>C / M</b>Hood camera / mute</div>
+      <div><b>V</b>Enhanced or classic graphics</div>
+      <div><b>G</b>Restart the mountain drive</div>
+      <div><b>Mouse</b>Drag to look, wheel to zoom</div>
+      <div><b>P</b>Pause · <b style="min-width: 0">Esc</b> explore</div>
+    </div>
+    <div id="touch">
+      <div id="stick"><div id="knob"></div></div>
+      <button id="tjump" class="tbtn" style="bottom: 170px">Jump</button>
+      <button id="tcar" class="tbtn" style="bottom: 96px; right: 96px">Car</button>
+      <button id="tkick" class="tbtn" style="bottom: 96px">Kick</button>
+    </div>
+    <!--BUNDLE-->
+  </body>
+</html>

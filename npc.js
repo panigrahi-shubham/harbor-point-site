@@ -1,0 +1,287 @@
+// Pedestrians: they stroll the promenade, the beach and the town pavements, wave at John,
+// jump out of the way of fast cars, and tumble (then get back up) if they are hit.
+import * as T from 'three'
+import { makeHuman, animate, randomLook } from './people.js'
+
+export function createNPCs(ctx, phys, rnd) {
+  const { scene, shore, tangent, rows, streets } = ctx
+  const { C, world, M, G, landEdge } = phys
+  const list = []
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
+  const SAND = -0.18
+  const groundAt = (x, z) => (z > landEdge(x) + 1.9 ? SAND : 0.17)
+
+  // A path maps a distance u to a point and a heading.
+  function pose(path, u, out) {
+    if (path.type === 'coast') {
+      const t = tangent(u)
+      out.x = u
+      out.z = shore(u) + path.k / Math.cos(t)
+      out.dx = Math.cos(t)
+      out.dz = -Math.sin(t)
+    } else if (path.type === 'row') {
+      out.x = u
+      out.z = path.z
+      out.dx = 1
+      out.dz = 0
+    } else {
+      out.x = path.x
+      out.z = u
+      out.dx = 0
+      out.dz = 1
+    }
+    return out
+  }
+  const paths = []
+  for (let i = 0; i < 16; i++) paths.push({ type: 'coast', k: -6.9 + rnd() * 1.3, min: -205, max: 196 })
+  for (let i = 0; i < 10; i++) paths.push({ type: 'coast', k: 11 + rnd() * 19, min: -200, max: 175 })
+  for (let i = 0; i < 22; i++) {
+    const r = rows[i % rows.length],
+      hw = r === -96 ? 6.5 : 4,
+      end = Math.min(211, Math.sqrt((29 - r - 11) / 0.00208) - 42)
+    paths.push({ type: 'row', z: r + (rnd() < 0.5 ? -1 : 1) * (hw + 0.95), min: -212, max: end - 8 })
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = streets[i % streets.length]
+    paths.push({ type: 'col', x: x + (rnd() < 0.5 ? -1 : 1) * 4.95, min: -270, max: shore(x) - 12 })
+  }
+
+  const P = { x: 0, z: 0, dx: 1, dz: 0 }
+  function spawn(path, u, opts = {}) {
+    const h = makeHuman(randomLook(rnd))
+    scene.add(h.root)
+    const n = {
+      h,
+      path,
+      u,
+      dir: rnd() < 0.5 ? -1 : 1,
+      speed: 1.05 + rnd() * 0.55,
+      cur: 0,
+      off: opts.off || 0,
+      offGoal: 0,
+      mode: opts.flee ? 'flee' : 'walk',
+      timer: opts.flee ? 3 : 4 + rnd() * 20,
+      waveCd: rnd() * 5,
+      yaw: 0,
+      body: null,
+      x: 0,
+      z: 0,
+      y: 0,
+    }
+    list.push(n)
+    place(n, 0)
+    return n
+  }
+  paths.forEach((p) => spawn(p, p.min + rnd() * (p.max - p.min)))
+
+  function place(n, dt) {
+    pose(n.path, n.u, P)
+    // The normal points to the left of the path direction.
+    n.x = P.x - P.dz * n.off
+    n.z = P.z + P.dx * n.off
+    n.y = groundAt(n.x, n.z)
+    n.h.root.position.set(n.x, n.y, n.z)
+    n.dx = P.dx
+    n.dz = P.dz
+  }
+  const yawTo = (a, b, k) => {
+    let d = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI
+    if (d < -Math.PI) d += 2 * Math.PI
+    return a + d * k
+  }
+
+  function ragdoll(n, vx, vy, vz) {
+    const b = new C.Body({
+      mass: 65,
+      material: M.prop,
+      linearDamping: 0.1,
+      angularDamping: 0.3,
+      collisionFilterGroup: G.RAG,
+      allowSleep: false,
+    })
+    b.addShape(new C.Box(new C.Vec3(0.24, 0.86, 0.16)))
+    b.position.set(n.x, n.y + 0.92, n.z)
+    b.quaternion.setFromAxisAngle(new C.Vec3(0, 1, 0), n.yaw)
+    b.velocity.set(vx, vy, vz)
+    b.angularVelocity.set((rnd() - 0.5) * 8, (rnd() - 0.5) * 6, (rnd() - 0.5) * 8)
+    world.addBody(b)
+    n.body = b
+    n.mode = 'rag'
+    n.timer = 2.2
+    n.h.shadow.visible = false
+    ctx.onHit && ctx.onHit(n)
+  }
+  const q = new T.Quaternion(),
+    up = new T.Quaternion(),
+    off = new T.Vector3()
+  function getUp(n) {
+    const b = n.body
+    world.removeBody(b)
+    n.body = null
+    n.x = b.position.x
+    n.z = b.position.z
+    if (b.position.y < -0.8 || Math.abs(n.x) > 300) {
+      // Fell into the sea: walk back out of the water from the path.
+      n.off = 0
+      n.mode = 'walk'
+      n.h.root.quaternion.identity()
+      place(n, 0)
+      n.h.shadow.visible = true
+      return
+    }
+    n.mode = 'getup'
+    n.timer = 0.8
+    n.from = n.h.root.quaternion.clone()
+    const e = new T.Euler().setFromQuaternion(n.from, 'YXZ')
+    n.yaw = e.y
+    n.y = groundAt(n.x, n.z)
+    // Rejoin the path from wherever the person landed.
+    if (n.path.type === 'col') n.u = clamp(n.z, n.path.min, n.path.max)
+    else n.u = clamp(n.x, n.path.min, n.path.max)
+    pose(n.path, n.u, P)
+    n.off = clamp((n.x - P.x) * -P.dz + (n.z - P.z) * P.dx, -12, 12)
+  }
+
+  const tmpV = new T.Vector3()
+  function update(dt, info) {
+    const { john, hazards } = info
+    for (let n of list) {
+      if (n.mode === 'rag') {
+        const b = n.body
+        n.h.root.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w)
+        off.set(0, 0.92, 0).applyQuaternion(n.h.root.quaternion)
+        n.h.root.position.set(b.position.x - off.x, b.position.y - off.y, b.position.z - off.z)
+        n.timer -= dt
+        if ((n.timer < 0 && b.velocity.length() < 0.6) || n.timer < -5) getUp(n)
+        continue
+      }
+      if (n.mode === 'getup') {
+        n.timer -= dt
+        const k = 1 - Math.max(0, n.timer) / 0.8
+        up.setFromAxisAngle(tmpV.set(0, 1, 0), n.yaw)
+        n.h.root.quaternion.slerpQuaternions(n.from, up, k * k * (3 - 2 * k))
+        n.h.root.position.set(n.x, n.y, n.z)
+        animate(n.h, dt, 0, {})
+        if (n.timer <= 0) {
+          n.mode = 'walk'
+          n.h.shadow.visible = true
+        }
+        continue
+      }
+      // Struck by a car?
+      let hit = null,
+        threat = null,
+        threatD = 11
+      for (let c of hazards) {
+        const p = c.body.position,
+          dx = n.x - p.x,
+          dz = n.z - p.z
+        if (dx * dx + dz * dz > 400) continue
+        const lx = dx * c.fx + dz * c.fz,
+          lz = dx * c.sx + dz * c.sz
+        if (Math.abs(lx) < 2.45 && Math.abs(lz) < 1.15 && n.y < p.y + 0.5) {
+          hit = c
+          break
+        }
+        // A car heading this way: step aside.
+        const along = lx * Math.sign(c.vf)
+        if (c.speed > 4 && along > 0 && along < threatD && Math.abs(lz) < 3.2) {
+          threat = c
+          threatD = along
+          n.threatSide = lz >= 0 ? 1 : -1
+          n.threatSx = c.sx
+          n.threatSz = c.sz
+        }
+      }
+      if (hit) {
+        const v = hit.body.velocity
+        ragdoll(n, v.x * 1.05 + (rnd() - 0.5), 3 + hit.speed * 0.18, v.z * 1.05 + (rnd() - 0.5))
+        continue
+      }
+      if (threat && n.mode !== 'flee') {
+        n.mode = 'flee'
+        n.timer = 1.6
+      }
+      n.waveCd -= dt
+      const jx = john.x - n.x,
+        jz = john.z - n.z,
+        jd = Math.hypot(jx, jz)
+      if (n.mode === 'walk' && john.onFoot && jd < 2.6 && john.speed < 1 && n.waveCd <= 0) {
+        n.mode = 'wave'
+        n.timer = 2.6
+        n.waveCd = 25
+        ctx.onGreet && ctx.onGreet(n)
+      }
+      // Step around John when he walks into someone.
+      if (john.onFoot && jd < 0.75 && jd > 0.01) {
+        n.off += (-jx * -n.dz + -jz * n.dx) > 0 ? dt * 2 : -dt * 2
+      }
+
+      let speed = 0
+      n.timer -= dt
+      if (n.mode === 'walk') {
+        speed = n.speed
+        if (n.timer < 0) {
+          if (rnd() < 0.35) {
+            n.mode = 'idle'
+            n.timer = 2 + rnd() * 5
+          } else {
+            n.timer = 6 + rnd() * 20
+            if (rnd() < 0.25) n.dir *= -1
+          }
+        }
+      } else if (n.mode === 'idle') {
+        if (n.timer < 0) {
+          n.mode = 'walk'
+          n.timer = 6 + rnd() * 20
+        }
+      } else if (n.mode === 'wave') {
+        if (n.timer < 0) n.mode = 'walk'
+      } else if (n.mode === 'flee') {
+        speed = 4.3
+        if (threat) {
+          // Run sideways, away from the car's path.
+          const s = n.threatSide || 1
+          const sx = n.threatSx * s,
+            sz = n.threatSz * s
+          n.off += (sx * -n.dz + sz * n.dx) * 4.3 * dt
+          n.off = clamp(n.off, -9, 9)
+          speed = 0.6
+        }
+        if (n.timer < 0) n.mode = 'walk'
+      }
+      n.cur += (speed - n.cur) * Math.min(1, dt * 5)
+      if (n.mode === 'walk' || (n.mode === 'flee' && !threat)) {
+        const scale = n.path.type === 'coast' ? Math.cos(tangent(n.u)) : 1
+        n.u += n.dir * n.cur * dt * scale
+        if (n.u < n.path.min) {
+          n.u = n.path.min
+          n.dir = 1
+        }
+        if (n.u > n.path.max) {
+          n.u = n.path.max
+          n.dir = -1
+        }
+        if (n.mode === 'walk') n.off *= 1 - Math.min(1, dt * 0.35)
+      }
+      place(n, dt)
+      // Face the walking direction, or John while waving.
+      let goal = Math.atan2(n.dx * n.dir, n.dz * n.dir)
+      if (n.mode === 'wave') goal = Math.atan2(jx, jz)
+      if (n.mode === 'flee' && threat) goal = Math.atan2(threat.fx * Math.sign(threat.vf || 1), threat.fz * Math.sign(threat.vf || 1)) + Math.PI
+      n.yaw = yawTo(n.yaw, goal, Math.min(1, dt * 6))
+      n.h.root.rotation.set(0, n.yaw, 0)
+      if (info.camDist2(n.x, n.z) < 180 * 180)
+        animate(n.h, dt, n.mode === 'flee' && !threat ? 4.3 : n.cur, { wave: n.mode === 'wave' })
+    }
+  }
+  function spawnDriver(x, z, path) {
+    const n = spawn(path, path.type === 'col' ? z : x, { flee: true })
+    pose(path, n.u, P)
+    n.off = clamp((x - P.x) * -P.dz + (z - P.z) * P.dx, -12, 12)
+    n.dir = rnd() < 0.5 ? 1 : -1
+    place(n, 0)
+    return n
+  }
+  return { list, update, spawnDriver, paths }
+}
