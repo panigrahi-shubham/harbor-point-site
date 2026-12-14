@@ -62,6 +62,7 @@ export function createNPCs(ctx, phys, rnd) {
       mode: opts.flee ? 'flee' : 'walk',
       timer: opts.flee ? 3 : 4 + rnd() * 20,
       waveCd: rnd() * 5,
+      hp: 30,
       yaw: 0,
       body: null,
       x: 0,
@@ -131,6 +132,11 @@ export function createNPCs(ctx, phys, rnd) {
     }
     n.mode = 'getup'
     n.timer = 0.8
+    if (n.hp <= 0) {
+      // Back on their feet after being shot down, and running.
+      n.hp = 30
+      n.scared = true
+    }
     n.from = n.h.root.quaternion.clone()
     const e = new T.Euler().setFromQuaternion(n.from, 'YXZ')
     n.yaw = e.y
@@ -248,7 +254,10 @@ export function createNPCs(ctx, phys, rnd) {
           n.off = clamp(n.off, -9, 9)
           speed = 0.6
         }
-        if (n.timer < 0) n.mode = 'walk'
+        if (n.timer < 0) {
+          n.mode = 'walk'
+          n.scared = false
+        }
       }
       n.cur += (speed - n.cur) * Math.min(1, dt * 5)
       if (n.mode === 'walk' || (n.mode === 'flee' && !threat)) {
@@ -283,5 +292,30 @@ export function createNPCs(ctx, phys, rnd) {
     place(n, 0)
     return n
   }
-  return { list, update, spawnDriver, paths, ragdoll }
+  // Shot: returns true if this knocks them down.
+  function shoot(n, dmg, dx, dz) {
+    if (n.mode === 'rag' || n.mode === 'getup') return false
+    n.hp -= dmg
+    if (n.hp > 0) {
+      n.mode = 'flee'
+      n.timer = 8
+      return false
+    }
+    ragdoll(n, dx * 2.5, 1.5, dz * 2.5)
+    n.timer = 18 + rnd() * 10
+    return true
+  }
+  // Gunfire or an explosion: everyone nearby runs away from it along their path.
+  function panic(x, z, r) {
+    for (const n of list) {
+      if (n.mode === 'rag' || n.mode === 'getup') continue
+      const dx = n.x - x,
+        dz = n.z - z
+      if (dx * dx + dz * dz > r * r) continue
+      n.mode = 'flee'
+      n.timer = 7 + rnd() * 5
+      n.dir = dx * n.dx + dz * n.dz >= 0 ? 1 : -1
+    }
+  }
+  return { list, update, spawnDriver, paths, ragdoll, shoot, panic }
 }

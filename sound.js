@@ -399,6 +399,22 @@ export function soundscape($) {
     tone(90, 28, 1.2, 1.2 * a, 0, o)
     for (let i = 0; i < 7; i++) burst(2500 + Math.random() * 3000, 0.12, 0.25 * a, 0.15 + Math.random() * 0.8, 3, o)
   }
+  // A gunshot: a sharp crack, a low thump and an outdoor echo. Placed at the shooter.
+  function gunshot(at, heavy = false) {
+    if (!ac) return
+    const { pan, near } = place(at),
+      a = (0.45 + 0.55 * near) * (heavy ? 1 : 0.85),
+      o = { pan, verb: 0.55 }
+    burst(2600, 0.09, 1.3 * a, 0, 0.5, o)
+    burst(900, 0.16, 1.5 * a, 0, 0.7, o)
+    tone(160, 45, 0.16, 0.9 * a, 0, o)
+    burst(400, 0.5, 0.35 * a, 0.05, 0.6, { pan, verb: 0.9 })
+  }
+  function ricochet(at) {
+    const { pan, near } = place(at)
+    tone(2400 + Math.random() * 1500, 900, 0.18, 0.08 * near, 0, { pan, type: 'triangle' })
+    burst(3500, 0.05, 0.2 * near, 0, 2, { pan })
+  }
   // Interface sounds for missions and fees.
   function sfx(name) {
     const notes = {
@@ -411,6 +427,25 @@ export function soundscape($) {
       cash: [[1568, 0], [2093, 0.06]],
       down: [[220, 0], [165, 0.25]],
     }[name]
+    if (name === 'reload') {
+      burst(1800, 0.05, 0.3, 0, 3)
+      burst(1200, 0.06, 0.35, 0.35, 3)
+      tone(700, 500, 0.05, 0.08, 0.36, { type: 'square' })
+      return
+    }
+    if (name === 'empty') {
+      burst(2500, 0.03, 0.25, 0, 4)
+      return
+    }
+    if (name === 'buy') {
+      for (const [hz, d] of [[880, 0], [1320, 0.08]]) tone(hz, hz, 0.15, 0.14, d, { type: 'triangle' })
+      return
+    }
+    if (name === 'spray') {
+      burst(5000, 1.4, 0.25, 0, 0.5)
+      burst(3000, 1.4, 0.18, 0.2, 0.5)
+      return
+    }
     if (name === 'radio') {
       // Crackle and a burst of squelch, like a police radio call.
       for (let i = 0; i < 9; i++) burst(1700 + Math.random() * 600, 0.08, 0.16, i * 0.07, 2.5)
@@ -425,6 +460,8 @@ export function soundscape($) {
     impact,
     sirenTick,
     explosion,
+    gunshot,
+    ricochet,
     sfx,
     mute,
     init,

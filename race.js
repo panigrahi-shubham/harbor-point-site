@@ -59,3 +59,56 @@ export function createRace({ route, checkpoints, grid, spawnCar, drive, phys, ca
     },
   }
 }
+
+// A getaway driver: wanders the road graph, always picking the road that leads away from
+// the player, until the car is too damaged to go on.
+export function createRunner({ car, roads, drive, phys, cars }) {
+  const pilot = createPilot()
+  let route = [],
+    idx = 0,
+    gaveUp = false
+  car.state = 'runner'
+  car.armor = 0.35
+  function plan(player) {
+    const p = car.body.position
+    let n = roads.nearest(p.x, p.z)
+    const out = [n]
+    let prev = null
+    for (let k = 0; k < 6; k++) {
+      // Prefer links that end far from the player, never straight back.
+      const opts = n.links.filter(([m]) => m !== prev)
+      if (!opts.length) break
+      opts.sort((a, b) => Math.hypot(b[0].x - player.x, b[0].z - player.z) - Math.hypot(a[0].x - player.x, a[0].z - player.z))
+      const pick = opts[Math.random() < 0.75 ? 0 : Math.floor(Math.random() * opts.length)][0]
+      prev = n
+      n = pick
+      out.push(n)
+    }
+    route = out.map((q) => ({ x: q.x, z: q.z }))
+    idx = 0
+  }
+  return {
+    car,
+    get gaveUp() {
+      return gaveUp
+    },
+    step(dt, player, go) {
+      const b = car.body
+      if (gaveUp || !go || car.hp <= 25) {
+        if (car.hp <= 25 && !gaveUp) {
+          gaveUp = true
+          car.state = 'parked'
+        }
+        drive(b, { throttle: 0, steer: 0, hand: true, power: 0 }, dt, phys)
+        return
+      }
+      if (!route.length || idx >= route.length - 2) plan(player)
+      idx = nextOnRoute(route, idx, b.position)
+      const a = avoid(b, laneTarget(route, Math.min(route.length - 1, idx + (idx === 0 ? 1 : 0))), cars)
+      const input = steerTo(pilot, b, a.target, dt, { limitSpeed: Math.min(a.limit, routeSpeed(route, idx, b.position)) })
+      input.limit = 0.8
+      input.power = car.power ?? 1
+      drive(b, input, dt, phys)
+    },
+  }
+}

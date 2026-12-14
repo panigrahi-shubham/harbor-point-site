@@ -4,6 +4,7 @@
 import { gate, bend } from './highlands.js'
 import { shore } from './roads.js'
 import { earn, money } from './save.js'
+import { STORY } from './story.js'
 
 const near = (p, t, r) => Math.hypot(p.x - t.x, p.z - t.z) < r
 const at = (x, z) => ({ x, z })
@@ -250,17 +251,27 @@ export const MISSIONS = [
   },
 ]
 
+export const ALL = [...MISSIONS, ...STORY]
+
 export function createMissions(api) {
   let active = null
   const m = {
-    list: MISSIONS,
+    list: ALL,
     get active() {
       return active
     },
     // Markers for missions that can be started now.
     starts() {
       if (active) return []
-      return MISSIONS.map((d) => ({ ...d.start, id: d.id, done: !!api.save.done[d.id], title: d.title }))
+      // Each story mission shows once it is unlocked; only the next one to play is offered.
+      const story = STORY.find((d) => d.requires(api.save) && !api.save.done[d.id]) || STORY.filter((d) => api.save.done[d.id]).at(-1)
+      return [...MISSIONS, ...(story && story.requires(api.save) ? [story] : [])].map((d) => ({
+        ...d.start,
+        id: d.id,
+        done: !!api.save.done[d.id],
+        title: d.title,
+        story: !!d.story,
+      }))
     },
     start(def) {
       const run = def.build(api)
@@ -285,9 +296,9 @@ export function createMissions(api) {
       if (!active) {
         if (!api.canStart()) return
         const p = api.pos()
-        for (const def of MISSIONS)
-          if (near(p, def.start, api.car() ? 4.5 : 2.6)) {
-            m.start(def)
+        for (const s of m.starts())
+          if (near(p, s, api.car() ? 4.5 : 2.6)) {
+            m.start(ALL.find((d) => d.id === s.id))
             return
           }
         return
@@ -315,6 +326,9 @@ export function createMissions(api) {
         next: step.next?.() || null,
         left: step.time ? Math.max(0, step.time - active.t) : null,
         race: step.race?.() || null,
+        enemies: step.enemies?.() || null,
+        bar: step.bar?.() || null,
+        story: !!active.def.story,
         countdown: step.countdown ? Math.max(1, 3 - Math.floor(active.t)) : null,
       }
     },

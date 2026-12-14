@@ -3,7 +3,7 @@ export const SAVE_KEY = 'harbor.save.v1'
 export const START_CASH = 200
 
 export function fresh() {
-  return { cash: START_CASH, done: {}, best: {}, stats: { arrests: 0, knockouts: 0, earned: 0 } }
+  return { cash: START_CASH, done: {}, best: {}, weapons: {}, stats: { arrests: 0, knockouts: 0, earned: 0 } }
 }
 
 export function load(storage = globalThis.localStorage) {
@@ -16,6 +16,7 @@ export function load(storage = globalThis.localStorage) {
       cash: Number.isFinite(s.cash) ? Math.max(0, Math.round(s.cash)) : f.cash,
       done: s.done && typeof s.done === 'object' ? s.done : {},
       best: s.best && typeof s.best === 'object' ? s.best : {},
+      weapons: s.weapons && typeof s.weapons === 'object' ? s.weapons : {},
       stats: { ...f.stats, ...(s.stats || {}) },
     }
   } catch {

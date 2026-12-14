@@ -258,3 +258,70 @@ import { createMissions, MISSIONS } from './missions.js'
   assert.equal(m.active, null)
 }
 console.log('Wanted level, health, car damage, save, road graph, AI routing and missions passed.')
+
+// ---------- Phase 2: weapons, armed people, armour and the story ----------
+import { createArsenal, WEAPONS, SHOP, capsule } from './arsenal.js'
+import { STORY, storyOpen } from './story.js'
+{
+  const a = createArsenal()
+  assert.equal(a.armed, false)
+  assert.equal(a.select('pistol'), false, 'cannot draw a gun you do not have')
+  a.give('pistol', 20)
+  assert.equal(a.select('pistol'), true)
+  assert.equal(a.clip(), 12)
+  assert.equal(a.reserve(), 8)
+  a.update(1)
+  let shots = 0
+  for (let i = 0; i < 200; i++) {
+    const r = a.trigger()
+    if (r === 'fire') shots++
+    a.update(0.05)
+  }
+  assert.equal(shots, 20, 'every round fires, with a reload in between')
+  assert.equal(a.trigger(), 'empty')
+  a.addAmmo('pistol', 5)
+  a.update(0.01)
+  a.update(WEAPONS.pistol.reload + 0.1)
+  assert.equal(a.clip(), 5)
+  a.give('smg', 30)
+  assert.equal(a.cycle(), true)
+  assert.equal(a.current, 'smg')
+  assert.equal(a.cycle(), true)
+  assert.equal(a.current, 'fists')
+  a.confiscate()
+  assert.deepEqual(a.owned, {})
+  assert.ok(SHOP.every((it) => it.price > 0))
+}
+{
+  // Bullets against a person standing at the origin, 1.8 m tall.
+  const o = { x: -10, y: 1, z: 0 },
+    r = { x: 1, y: 0, z: 0 }
+  assert.ok(Math.abs(capsule(o, r, 0, 0) - (10 - 0.36)) < 1e-6)
+  assert.equal(capsule(o, { x: 1, y: 0.5, z: 0 }, 0, 0), null, 'over their head')
+  assert.equal(capsule({ x: -10, y: 1, z: 2 }, r, 0, 0), null, 'to one side')
+  assert.ok(capsule({ x: -10, y: 0.3, z: 0 }, r, 0, 0, 0, true) !== null, 'someone lying down')
+}
+{
+  const h = HP.createHealth()
+  h.armor = 50
+  h.hurt(30)
+  assert.equal(h.hp, 100)
+  assert.equal(h.armor, 20)
+  h.hurt(30)
+  assert.equal(h.hp, 90)
+  assert.equal(h.armor, 0)
+}
+{
+  const save = Save.fresh()
+  assert.equal(storyOpen(save), false)
+  save.done.mountain = save.done.sprint = true
+  assert.equal(storyOpen(save), true)
+  assert.equal(STORY[1].requires(save), false)
+  save.done.settle = true
+  assert.equal(STORY[1].requires(save), true)
+  // Only the next story mission is offered.
+  const m = createMissions({ save, canStart: () => false })
+  const ids = m.starts().map((s) => s.id)
+  assert.ok(ids.includes('courier') && !ids.includes('settle') && !ids.includes('lastcall'))
+}
+console.log('Weapons, bullet hits, armour and story unlocking passed.')

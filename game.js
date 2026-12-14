@@ -19,6 +19,10 @@ import { createMissions } from './missions.js'
 import { createEffects } from './effects.js'
 import * as HP from './health.js'
 import * as Save from './save.js'
+import { createArsenal, WEAPONS, SHOP } from './arsenal.js'
+import { createActors, gunFor } from './actors.js'
+import { createRunner } from './race.js'
+import { CONTACT } from './story.js'
 
 const PI = Math.PI
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -447,10 +451,17 @@ export function startGame(ctx) {
   const effects = createEffects(scene, cam, renderer)
   const roads = buildRoads()
   const save = Save.load()
-  const persist = () => Save.store(save)
+  const arsenal = createArsenal(save.weapons)
+  const persist = () => {
+    save.weapons = { ...arsenal.owned }
+    return Save.store(save)
+  }
   const health = HP.createHealth()
   const wanted = createWanted()
   const police = createPolice({ roads, spawnCar, removeCar, drive, phys, cam, cars })
+  const actors = createActors({ scene, phys })
+  const runners = []
+  const heroGun = gunFor(hero)
   let race = null,
     frozen = false,
     fallHurt = 0,
@@ -524,6 +535,28 @@ export function startGame(ctx) {
       race = null
     },
     freeze: (v) => (frozen = v),
+    giveWeapon(id, rounds) {
+      const first = arsenal.give(id, rounds)
+      arsenal.select(id)
+      persist()
+      toast((first ? CONTACT + ' hands you a ' : 'Picked up ammo for the ') + WEAPONS[id].name.toLowerCase() + '. Aim with the mouse, hold the left button or F to fire.', 4)
+    },
+    spawnActors: (list) => list.map((o) => actors.spawn(o)),
+    releaseActors(list) {
+      for (const a of list) {
+        a.leaving = a.mode !== 'down'
+        a.temp = true
+      }
+    },
+    spawnRunner(car) {
+      const r = createRunner({ car, roads, drive, phys, cars })
+      runners.push(r)
+      return r
+    },
+    stopRunner(r) {
+      runners.splice(runners.indexOf(r), 1)
+      if (r.car.state === 'runner') r.car.state = 'parked'
+    },
     toast,
     banner: (title, sub, secs) => banner(title, sub, secs, /failed/i.test(title) ? 'bad' : ''),
     sound: (n) => audio.sfx(n),
@@ -561,6 +594,11 @@ export function startGame(ctx) {
     wanted.clear()
     police.clear()
     const paid = Save.charge(save, d.fee)
+    actors.clearTeam('police')
+    if (d.kind === 'arrest' && arsenal.owned && Object.keys(arsenal.owned).length) {
+      arsenal.confiscate()
+      setTimeout(() => toast('The police kept your weapons.', 3), 3200)
+    }
     if (d.kind === 'arrest') save.stats.arrests++
     else save.stats.knockouts++
     persist()
@@ -609,6 +647,8 @@ export function startGame(ctx) {
       speed: J.car ? Math.abs(J.car.vf || 0) : Math.hypot(jb.velocity.x, jb.velocity.z),
     })
     if (r === 'busted' && !J.down) goDown('arrest')
+    combatTick(dt)
+    shopTick()
     if (wanted.update(dt, police.seen) === 'cleared') {
       toast('You lost the police.', 2.2)
       audio.sfx('check')
@@ -652,6 +692,309 @@ export function startGame(ctx) {
     effects.update(dt)
   }
 
+
+  // ---------- Combat ----------
+  const aimO = new T.Vector3(),
+    aimD = new T.Vector3(),
+    aimP = new T.Vector3(),
+    muzzle = new T.Vector3(),
+    shotD = new T.Vector3()
+  const ray = new C.RaycastResult(),
+    rFrom = new C.Vec3(),
+    rTo = new C.Vec3()
+  let mouseFire = false,
+    aimT = 0,
+    alertAt = null,
+    footBust = 0
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (e.button === 0 && e.pointerType === 'mouse') mouseFire = true
+  })
+  window.addEventListener('pointerup', (e) => {
+    if (e.button === 0) mouseFire = false
+  })
+  window.addEventListener('blur', () => (mouseFire = false))
+  const RAY_MASK = G.STATIC | G.CAR | G.TRAFFIC | G.GROUND
+  // The first thing along a ray: a wall, a car, an armed person or a pedestrian.
+  function trace(o, d, reach) {
+    rFrom.set(o.x, o.y, o.z)
+    rTo.set(o.x + d.x * reach, o.y + d.y * reach, o.z + d.z * reach)
+    ray.reset()
+    world.raycastClosest(rFrom, rTo, { collisionFilterMask: RAY_MASK, skipBackfaces: true }, ray)
+    let best = { t: reach, kind: 'none' }
+    if (ray.hasHit) best = { t: ray.distance, kind: byBody.has(ray.body) ? 'car' : 'wall', car: byBody.get(ray.body) }
+    if (best.car && best.car === J.car) best = { t: reach, kind: 'none' }
+    const a = actors.pick(o, d, best.t)
+    if (a) best = { t: a.t, kind: 'actor', a: a.a }
+    for (const n of npcs.list) {
+      if (n.mode === 'rag' || n.mode === 'getup') continue
+      const t = capsuleHit(o, d, n)
+      if (t !== null && t < best.t) best = { t, kind: 'ped', n }
+    }
+    return best
+  }
+  function capsuleHit(o, d, n) {
+    const ox = o.x - n.x,
+      oz = o.z - n.z,
+      a = d.x * d.x + d.z * d.z,
+      b = ox * d.x + oz * d.z,
+      c = ox * ox + oz * oz - 0.13,
+      disc = b * b - a * c
+    if (disc < 0 || a < 1e-9) return null
+    const t = (-b - Math.sqrt(disc)) / a,
+      hy = o.y + d.y * t - n.y
+    return t > 0 && hy > 0 && hy < 1.85 ? t : null
+  }
+  function fire() {
+    const w = arsenal.weapon
+    // Aim along the centre of the screen, starting just past Nico.
+    aimO.copy(cam.position)
+    aimD.copy(controls.target).sub(cam.position)
+    const start = aimD.length() + 0.8
+    aimD.normalize()
+    aimO.addScaledVector(aimD, start)
+    // Aim assist: snap to an enemy close to the crosshair.
+    let assist = null,
+      ad = 1.6
+    for (const a of actors.list) {
+      if (a.mode === 'down' || !(a.hostile || (a.team === 'police' && wanted.stars))) continue
+      const vx = a.x - aimO.x,
+        vy = a.y + 1.2 - aimO.y,
+        vz = a.z - aimO.z,
+        along = vx * aimD.x + vy * aimD.y + vz * aimD.z
+      if (along < 0 || along > w.range) continue
+      const off = Math.hypot(vx - aimD.x * along, vy - aimD.y * along, vz - aimD.z * along)
+      if (off < ad * (1 + along / 30)) {
+        ad = off
+        assist = a
+      }
+    }
+    if (assist) aimP.set(assist.x, assist.y + 1.25, assist.z)
+    else {
+      const h = trace(aimO, aimD, w.range)
+      aimP.copy(aimO).addScaledVector(aimD, h.t)
+    }
+    // The bullet leaves the gun and heads for that point, with a little spread.
+    muzzle.set(jb.position.x + Math.sin(J.yaw) * 0.45, jb.position.y + 1.38, jb.position.z + Math.cos(J.yaw) * 0.45)
+    shotD.copy(aimP).sub(muzzle).normalize()
+    shotD.x += (Math.random() - 0.5) * w.spread * 2
+    shotD.y += (Math.random() - 0.5) * w.spread * 2
+    shotD.z += (Math.random() - 0.5) * w.spread * 2
+    shotD.normalize()
+    J.yaw = Math.atan2(shotD.x, shotD.z)
+    aimT = 0.6
+    const h = trace(muzzle, shotD, w.range)
+    const end = muzzle.clone().addScaledVector(shotD, h.t)
+    effects.muzzle(muzzle)
+    effects.tracer(muzzle, end)
+    audio.gunshot(muzzle, w.id === 'smg')
+    npcs.panic(jb.position.x, jb.position.z, 40)
+    alertAt = { x: jb.position.x, z: jb.position.z }
+    // Witnesses call it in.
+    if (policeNear(60)) crime(0.5, 'gunfire-cop', 4)
+    else if (npcs.list.some((n) => Math.hypot(n.x - jb.position.x, n.z - jb.position.z) < 35)) crime(0.34, 'gunfire', 6)
+    if (h.kind === 'wall' || h.kind === 'car') {
+      effects.impact(end, h.kind === 'car')
+      if (h.kind === 'wall' && Math.random() < 0.3) audio.ricochet(end)
+    }
+    if (h.kind === 'car') {
+      const c = h.car
+      c.hp -= w.damage * 0.35
+      if (c.state === 'police') crime(1, 'shoot-car', 4)
+    } else if (h.kind === 'ped') {
+      npcs.shoot(h.n, w.damage, shotD.x, shotD.z)
+      crime(1, 'shoot-ped', 3)
+    } else if (h.kind === 'actor') {
+      const a = h.a,
+        cop = a.team === 'police'
+      if (actors.hit(a, w.damage, shotD.x, shotD.z) && cop) crime(1, 'down-cop', 2)
+      else if (cop) crime(1, 'shoot-cop', 3)
+    }
+  }
+  // An armed person shoots at Nico. Moving targets and cars are harder to hit.
+  function enemyShot(a, d) {
+    const p = J.car ? J.car.body.position : jb.position
+    const moving = J.car ? Math.abs(J.car.vf || 0) : Math.hypot(jb.velocity.x, jb.velocity.z)
+    const chance = a.accuracy * Math.max(0.1, 1 - d / (a.range + 12)) * (moving > 4 ? 0.6 : 1) * (J.car ? 0.75 : 1)
+    muzzle.set(a.x + Math.sin(a.yaw) * 0.45, a.y + 1.38, a.z + Math.cos(a.yaw) * 0.45)
+    const hit = Math.random() < chance
+    aimP.set(p.x + (hit ? 0 : (Math.random() - 0.5) * 3), p.y + (J.car ? 0.4 : 1.1), p.z + (hit ? 0 : (Math.random() - 0.5) * 3))
+    effects.muzzle(muzzle)
+    effects.tracer(muzzle, aimP)
+    audio.gunshot(muzzle)
+    npcs.panic(a.x, a.z, 30)
+    if (!hit) {
+      if (Math.random() < 0.25) audio.ricochet(aimP)
+      return
+    }
+    if (J.car) {
+      J.car.hp -= a.damage * 0.3
+      effects.impact(aimP, true)
+      if (Math.random() < 0.4 && hurt(a.damage * 0.5)) toast('Nico was shot.', 2)
+    } else if (hurt(a.damage)) toast('Nico was shot.', 2)
+    fx.bump(0.15)
+  }
+  // Officers get out of stopped patrol cars near Nico.
+  function deployOfficers() {
+    if (!wanted.stars) return
+    const me = J.car ? J.car.body.position : jb.position
+    const cops = actors.list.filter((a) => a.team === 'police' && a.mode !== 'down').length
+    for (const u of police.units) {
+      const c = u.c,
+        b = c.body
+      if (c.state !== 'police' || c.deployed || cops >= 6 || c.hp <= 0) continue
+      if (Math.hypot(b.velocity.x, b.velocity.z) > 2.5 || b.position.distanceTo(me) > 26) continue
+      c.deployed = true
+      for (const s of [-1, 1]) {
+        b.quaternion.vmult(v3.set(-0.2, 0, s * 1.6), v3)
+        actors.spawn({
+          x: b.position.x + v3.x,
+          z: b.position.z + v3.z,
+          team: 'police',
+          hp: 60,
+          hostile: wanted.stars >= 2,
+          accuracy: 0.35 + wanted.stars * 0.08,
+          damage: 6,
+        })
+      }
+    }
+  }
+  function combatTick(dt) {
+    arsenal.update(dt)
+    const wantFire = mouseFire || held('KeyF') || touch.fire
+    if (wantFire && arsenal.armed && !J.car && playing() && !shopOpen) {
+      const r = arsenal.trigger()
+      if (r === 'fire') fire()
+      else if (r === 'reload') audio.sfx('reload')
+      else if (r === 'empty') audio.sfx('empty')
+    }
+    aimT = Math.max(0, aimT - dt)
+    deployOfficers()
+    const me = J.car ? J.car.body.position : jb.position
+    for (const a of actors.list)
+      if (a.team === 'police' && a.mode !== 'down') {
+        a.hostile = wanted.stars >= 2
+        a.leaving = wanted.stars === 0
+      }
+    actors.update(dt, {
+      player: me,
+      hazards,
+      alertAt,
+      shoot: enemyShot,
+      runOver: (a) => {
+        if (J.car && hazards.find((h) => h.body === J.car.body && Math.hypot(h.body.position.x - a.x, h.body.position.z - a.z) < 4))
+          crime(1, a.team === 'police' ? 'down-cop' : 'run-over', 2)
+      },
+    })
+    alertAt = null
+    // One star: an officer on foot who reaches Nico arrests him.
+    const grab = wanted.stars === 1 && !J.car && actors.list.some((a) => a.team === 'police' && a.mode !== 'down' && Math.hypot(a.x - me.x, a.z - me.z) < 2.3)
+    footBust = grab ? footBust + dt : 0
+    if (footBust > 1.2 && !J.down) {
+      footBust = 0
+      goDown('arrest')
+    }
+    // People who are far away and out of the job are removed.
+    for (const a of [...actors.list]) {
+      const d = Math.hypot(a.x - me.x, a.z - me.z)
+      if ((a.team === 'police' && (a.leaving || a.mode === 'down')) || a.temp) {
+        tmpV.set(a.x, 1, a.z).project(cam)
+        const seen = tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1
+        if ((d > 45 && !seen) || d > 120) actors.remove(a)
+      }
+    }
+    // Shooting while on foot turns Nico towards the target, so hold the aim pose.
+    heroGun.visible = arsenal.armed && !J.car
+  }
+
+  // ---------- Shops: guns and a respray garage ----------
+  const GUNSHOP = { x: 23.5, z: -222, label: 'G', color: '#7ddc7a' }
+  const RESPRAY = { x: -95, z: -218, label: 'S', color: '#ff8fd8' }
+  let shopOpen = false,
+    sprayed = null
+  function shopItems() {
+    return SHOP.map((it) => {
+      let ok = save.cash >= it.price,
+        note = ''
+      if (it.weapon && arsenal.has(it.weapon)) note = 'Owned'
+      if (it.for && !arsenal.has(it.for)) {
+        ok = false
+        note = 'Needs the ' + WEAPONS[it.for].name.toLowerCase()
+      }
+      if (it.armor && health.armor >= 100) {
+        ok = false
+        note = 'Full'
+      }
+      if (it.weapon && arsenal.has(it.weapon)) ok = false
+      return { ...it, ok, note }
+    })
+  }
+  function renderShop() {
+    const list = $('#shop .items')
+    list.innerHTML = ''
+    shopItems().forEach((it, i) => {
+      const b = document.createElement('button')
+      b.disabled = !it.ok
+      b.innerHTML = '<span><b>' + (i + 1) + '</b> ' + it.name + '</span><em>' + (it.note || Save.money(it.price)) + '</em>'
+      b.onclick = () => buy(i)
+      list.append(b)
+    })
+    $('#shop .cash').textContent = Save.money(save.cash)
+  }
+  function buy(i) {
+    const it = shopItems()[i]
+    if (!it || !it.ok) return audio.sfx('empty')
+    Save.charge(save, it.price)
+    if (it.weapon) {
+      arsenal.give(it.weapon, it.ammo)
+      arsenal.select(it.weapon)
+    } else if (it.for) arsenal.addAmmo(it.for, it.ammo)
+    else if (it.armor) health.armor = 100
+    persist()
+    audio.sfx('buy')
+    renderShop()
+  }
+  function openShop(v) {
+    if (shopOpen === v) return
+    shopOpen = v
+    document.body.classList.toggle('shopping', v)
+    if (v) renderShop()
+  }
+  $('#shop .close').onclick = () => {
+    openShop(false)
+    // Step out so the shop does not open again straight away.
+    jb.position.x -= 3
+  }
+  function shopTick() {
+    const me = J.car ? J.car.body.position : jb.position
+    const inShop = !J.car && !J.down && mode === 'play' && Math.hypot(me.x - GUNSHOP.x, me.z - GUNSHOP.z) < 2.4
+    openShop(inShop)
+    // Respray: drive in to lose the stars, or to fix the car.
+    const inSpray = J.car && Math.hypot(me.x - RESPRAY.x, me.z - RESPRAY.z) < 4.5
+    if (!inSpray) {
+      sprayed = null
+      return
+    }
+    if (sprayed === J.car) return
+    sprayed = J.car
+    if (Math.abs(J.car.vf || 0) > 8) return toast('Slow down to use Spray & Go.', 2)
+    const c = J.car
+    if (wanted.stars && police.seen) return toast('Spray & Go: “Not with the police watching you!”', 2.6)
+    if (!wanted.stars && c.hp >= 100) return toast('Spray & Go: “Come back when you need us.”', 2.2)
+    const price = wanted.stars ? 100 : 50
+    if (save.cash < price) return toast('Spray & Go costs ' + Save.money(price) + '.', 2.2)
+    Save.charge(save, price)
+    persist()
+    if (wanted.stars) {
+      wanted.clear()
+      const paint = ctx.paints[Math.floor(Math.random() * ctx.paints.length)]
+      if (!c.obj.userData.bar) c.obj.geometry = ctx.vehicle(paint)
+    }
+    c.hp = HP.CAR_HP
+    c.fire = null
+    audio.sfx('spray')
+    toast(wanted.stars === 0 && price === 100 ? 'New paint. The police have lost track of you.' : 'Repaired. ' + Save.money(price) + '.', 3)
+  }
+
   // Markers in the world and blips on the map.
   const blips = []
   function markersAndBlips() {
@@ -660,8 +1003,8 @@ export function startGame(ctx) {
     const view = missions.view()
     if (!view) {
       for (const m of missions.starts()) {
-        list.push({ x: m.x, z: m.z, r: 1.5, h: 5, color: m.done ? 0xc9a63c : 0xffd34d })
-        blips.push({ x: m.x, z: m.z, color: m.done ? '#c9a63c' : '#ffd34d', label: m.title[0], edge: false })
+        list.push({ x: m.x, z: m.z, r: 1.5, h: 5, color: m.story ? 0xff6ad5 : m.done ? 0xc9a63c : 0xffd34d })
+        blips.push({ x: m.x, z: m.z, color: m.story ? '#ff6ad5' : m.done ? '#c9a63c' : '#ffd34d', label: m.story ? 'V' : m.title[0], edge: !!m.story })
       }
     } else {
       if (view.target) {
@@ -674,7 +1017,13 @@ export function startGame(ctx) {
         blips.push({ ...view.next, color: '#5fe3ff', kind: 'next', edge: false })
       }
     }
-    blips.push({ ...HOSPITAL, edge: false }, { ...STATION, edge: false })
+    if (view?.enemies)
+      for (const a of view.enemies) if (a.mode !== 'down') blips.push({ x: a.x, z: a.z, color: '#ff4d4d', kind: 'next', edge: false })
+    for (const a of actors.list)
+      if (a.team === 'police' && a.mode !== 'down') blips.push({ x: a.x, z: a.z, color: '#6b9bff', kind: 'next', edge: false })
+    blips.push({ ...HOSPITAL, edge: false }, { ...STATION, edge: false }, { ...GUNSHOP, edge: false }, { ...RESPRAY, edge: false })
+    if (!J.car) list.push({ ...GUNSHOP, r: 1.3, h: 3, color: 0x7ddc7a })
+    else list.push({ ...RESPRAY, r: 3.8, h: 4, color: 0xff8fd8 })
     effects.setMarkers(mode === 'play' ? list : [], clock)
   }
 
@@ -697,6 +1046,15 @@ export function startGame(ctx) {
     }
     $('#stars').classList.toggle('flash', wanted.stars > 0 && !police.seen)
     $('#health i').style.width = health.hp + '%'
+    $('#armor').style.width = health.armor + '%'
+    const armed = arsenal.armed && !J.car && mode === 'play'
+    document.body.classList.toggle('armed', armed)
+    const wtext = arsenal.armed
+      ? arsenal.weapon.name + '  ' + (arsenal.reloading ? 'reloading' : arsenal.clip() + ' / ' + arsenal.reserve())
+      : Object.keys(arsenal.owned).length
+        ? 'Fists · Tab to draw'
+        : ''
+    if ($('#weapon').textContent !== wtext) $('#weapon').textContent = wtext
     $('#health').classList.toggle('car', !!J.car)
     if (J.car) $('#carhp i').style.width = Math.max(0, J.car.hp) + '%'
     hurtFlash = Math.max(0, hurtFlash - dt * 1.5)
@@ -709,6 +1067,7 @@ export function startGame(ctx) {
     if (view) {
       if (view.countdown) banner(String(view.countdown), '', 0.3, 'count')
       let title = view.title
+      if (view.bar) title += ' · ' + view.bar.label + ' ' + Math.round(view.bar.value * 100) + '%'
       if (view.race) title += ' · ' + ['', '1st', '2nd', '3rd', '4th'][view.race.position] + ' of ' + view.race.of + ' · checkpoint ' + Math.min(view.race.total, view.race.cp + 1) + ' of ' + view.race.total
       const left = view.left != null ? Math.floor(view.left / 60) + ':' + String(Math.floor(view.left % 60)).padStart(2, '0') : ''
       if (obj.querySelector('small').textContent !== title) obj.querySelector('small').textContent = title
@@ -789,7 +1148,19 @@ export function startGame(ctx) {
       if (k === 'r') reset()
       if (k === 'x') missions.abandon()
       if (k === 'p') togglePause()
+      if (shopOpen) {
+        if (e.code === 'Escape') $('#shop .close').click()
+        else if ('12345'.includes(k)) buy(+k - 1)
+        return
+      }
       if (e.code === 'Escape') setMode('explore')
+      if (k === '1') arsenal.select('fists')
+      if (k === '2' && !arsenal.select('pistol') && !arsenal.has('pistol')) toast('No pistol yet. Visit the gun shop (G on the map).', 2)
+      if (k === '3' && !arsenal.select('smg') && !arsenal.has('smg')) toast('No SMG yet. Visit the gun shop (G on the map).', 2)
+      if (e.code === 'Tab') {
+        e.preventDefault()
+        arsenal.cycle()
+      }
       if (k === '?' || k === '/') $('#help').classList.toggle('open')
     } else {
       if (e.repeat) return
@@ -903,7 +1274,17 @@ export function startGame(ctx) {
       const p = J.car.body.position
       return out.set(p.x, p.y + 0.9, p.z)
     }
-    return out.set(jb.position.x, jb.position.y + 1.55, jb.position.z)
+    out.set(jb.position.x, jb.position.y + 1.55, jb.position.z)
+    // Over the shoulder while holding a gun, so the crosshair is not on Nico.
+    if (arsenal.armed && mode === 'play') {
+      const fx = controls.target.x - cam.position.x,
+        fz = controls.target.z - cam.position.z,
+        l = Math.hypot(fx, fz) || 1
+      out.x += (-fz / l) * 0.7
+      out.z += (fx / l) * 0.7
+      out.y += 0.1
+    }
+    return out
   }
   function setMode(m) {
     if (m === mode) return
@@ -1151,11 +1532,12 @@ export function startGame(ctx) {
     const me = J.car ? J.car.body.position : jb.position
     police.step(dt, me, !!J.car)
     if (race) race.step(dt, missions.view()?.race?.cp ?? 0)
+    for (const r of runners) r.step(dt, me, true)
     // Cars nobody is driving have their handbrake on.
     for (let c of cars) {
       const b = c.body
       if (!c.state || c === J.car || b.sleepState === C.Body.SLEEPING) continue
-      if (c.state === 'police' || c.state === 'retreat' || c.state === 'racer') continue
+      if (c.state === 'police' || c.state === 'retreat' || c.state === 'racer' || c.state === 'runner') continue
       b.quaternion.vmult(upv.set(0, 1, 0), upv)
       if (upv.y < 0.6 || b.position.y > 1.6) continue
       b.quaternion.vmult(fwd.set(1, 0, 0), fwd)
@@ -1397,6 +1779,15 @@ export function startGame(ctx) {
         swim: J.inWater,
         kick: J.kick > 0 ? 1 - J.kick / 0.35 : 0,
       })
+      if (arsenal.armed && !J.down && (aimT > 0 || mouseFire || held('KeyF'))) {
+        hero.arms[0].rotation.x = -PI / 2
+        hero.arms[0].rotation.z = 0
+        hero.arms[1].rotation.x = -1.35
+        hero.arms[1].rotation.z = -0.45
+        // Face where the camera looks.
+        J.yaw = Math.atan2(controls.target.x - cam.position.x, controls.target.z - cam.position.z)
+        hero.root.rotation.y = J.yaw
+      }
       hero.shadow.position.y = J.groundY - jb.position.y + 0.04
       hero.shadow.visible = !J.inWater && jb.position.y - J.groundY < 4
     }
@@ -1705,6 +2096,12 @@ export function startGame(ctx) {
     else touch.jump = true
   }
   $('#tjump').onpointerup = $('#tjump').onpointercancel = () => keys.delete('Space')
+  $('#tfire').onpointerdown = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    touch.fire = true
+  }
+  $('#tfire').onpointerup = $('#tfire').onpointercancel = () => (touch.fire = false)
+  $('#tgun').onclick = () => arsenal.cycle()
   $('#tcar').onclick = toggleCar
   $('#tkick').onclick = kick
 
@@ -1758,6 +2155,10 @@ export function startGame(ctx) {
     G,
     health,
     wanted,
+    arsenal,
+    actors,
+    runners,
+    fire,
     police,
     missions,
     save,

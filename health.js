@@ -7,11 +7,18 @@ export const MAX_HP = 100,
 export function createHealth() {
   const h = {
     hp: MAX_HP,
+    armor: 0,
     since: Infinity,
     dead: false,
     // Returns true when this hit knocks the player out.
     hurt(amount) {
       if (h.dead || amount <= 0) return false
+      // Body armour soaks up damage first.
+      const soak = Math.min(h.armor, amount)
+      h.armor -= soak
+      amount -= soak
+      h.since = 0
+      if (amount <= 0) return false
       h.hp = Math.max(0, h.hp - amount)
       h.since = 0
       if (h.hp <= 0) h.dead = true
@@ -22,6 +29,7 @@ export function createHealth() {
     },
     revive() {
       h.hp = MAX_HP
+      h.armor = 0
       h.dead = false
       h.since = Infinity
     },

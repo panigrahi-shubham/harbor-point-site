@@ -1,7 +1,7 @@
 {
   "name": "harbor-point",
-  "version": "4.0.0",
-  "description": "Harbor Point phase 1: jobs, police chases, health, car damage and cash",
+  "version": "5.0.0",
+  "description": "Harbor Point phase 2: weapons, police on foot, shops and the Vera Kane story",
   "scripts": {
     "build": "node build.mjs",
     "test": "node test.mjs"

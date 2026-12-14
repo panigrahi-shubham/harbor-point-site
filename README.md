@@ -1,6 +1,24 @@
-# Harbor Point v4.0 · Phase 1
+# Harbor Point v5.0 · Phase 2
 
-Open **Harbor-Point-v4.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+Open **Harbor-Point-v5.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+
+## Phase 2: weapons, Vera Kane and the Gulls
+
+**Weapons.** Nico can carry a pistol and an SMG. Press **2** or **3** (or **Tab**) to draw one, and **1** for fists. Aim with the mouse: the camera moves over his shoulder and a crosshair appears. Hold the **left mouse button** or **F** to fire. Shots snap onto a nearby enemy close to the crosshair. Guns reload by themselves. Ammo, weapons and body armour are sold at **Dockside Supply** (green G on the map, Old Town north). Weapons are kept between sessions, but the police take them if you are arrested.
+
+**Combat.** Pedestrians can be shot down. They stay down for a while, then get up and run, and crowds scatter at gunfire. Shooting people, police or patrol cars, or firing near witnesses, raises the wanted level. Bullets damage cars, so enough of them sets a car on fire. **Body armour** soaks up damage before health.
+
+**Police on foot.** Patrol cars that stop near Nico let out two officers. At one star they try to grab him, which is an arrest. From two stars they shoot.
+
+**Spray & Go** (pink S, on the -95 street) repaints the car and clears the wanted level for $100, as long as no officer saw you drive in. Without a wanted level it repairs the car for $50.
+
+**Story.** Once two of the first four jobs are done, **Vera Kane** (pink V, at the scrapyard at the north end of the west street) has work for you:
+
+| Mission | What you do | Pay |
+| --- | --- | --- |
+| Settling Up | Vera hands you a pistol. Clear four Gulls out of the Docklands lot | $600 |
+| Tail Lights | Find the courier, chase his car down until it gives up, deal with him and take the package | $900 |
+| Last Call | Take out the guards at the armoured van, steal it with three stars on you, lose the police and bring it to the scrapyard | $2,500 |
 
 ## Phase 1: jobs, police and cash
 
@@ -40,6 +58,8 @@ Streetlights break when struck by a moving physics car. The pole falls, sparks s
 | Space | Jump on foot, use the handbrake in a car, or pause in Explore |
 | E | Enter a nearby parked or stopped car, or get out |
 | X | Give up the current job |
+| 1 / 2 / 3, Tab | Fists, pistol, SMG, or the next weapon |
+| Left mouse or F | Fire |
 | C | Toggle the hood camera in a car |
 | Q | Kick a prop or shove a car |
 | R | Return Nico to the promenade, or flip a car upright |
@@ -76,7 +96,7 @@ npm test
 npm run build
 ```
 
-The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The build creates Harbor-Point-v4.html. Set `DEBUG=1` for an unminified build.
+The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover weapons and reloading, bullet hits, body armour, story unlocking, the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The build creates Harbor-Point-v5.html. Set `DEBUG=1` for an unminified build.
 
 | File | Purpose |
 | --- | --- |
@@ -95,8 +115,11 @@ The tests check the road surface and lane clearance, simulate a vehicle hitting 
 | police.js | Patrol car spawning, pursuit, line of sight and arrests |
 | roads.js | Road graph of the town, coast road and pass, with shortest routes |
 | pilot.js, drive.js | AI steering, route following, overtaking and the shared car handling |
-| missions.js, race.js | Mission framework, the four jobs and race opponents |
-| save.js | Cash, finished jobs and best times in local storage |
+| missions.js, race.js | Mission framework, the four jobs, race opponents and the courier's getaway driving |
+| save.js | Cash, finished jobs, weapons and best times in local storage |
+| arsenal.js | Weapons, ammo, reloading, the gun shop's stock and bullet hit maths |
+| actors.js | Armed people on foot: officers, gang members, guards and the courier |
+| story.js | Vera Kane's three story missions |
 | effects.js | Smoke, fire, explosions and mission markers |
 | test.mjs, build.mjs | Physics checks and single-file build |
 

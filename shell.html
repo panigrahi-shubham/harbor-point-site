@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Harbor Point · Phase 1</title>
+    <title>Harbor Point · Phase 2</title>
     <style>
       * {
         box-sizing: border-box;
@@ -917,12 +917,13 @@
       #stars svg.on {
         fill: #ffd34d;
       }
-      #stars.flash svg.on {
+      /* The stars flash together while the police have lost sight of Nico. */
+      #stars.flash {
         animation: blink 0.6s steps(2) infinite;
       }
       @keyframes blink {
         50% {
-          fill: #ffffff40;
+          opacity: 0.35;
         }
       }
       #health {
@@ -1065,6 +1066,122 @@
       body.hide :is(#status, #health, #carhp, #objective) {
         display: none !important;
       }
+      /* Phase 2: weapons, armour, crosshair and the gun shop. */
+      #weapon {
+        margin-top: 4px;
+        font: 700 14px system-ui;
+        color: #fff;
+        font-variant-numeric: tabular-nums;
+      }
+      #armorbar {
+        display: none;
+        position: fixed;
+        left: var(--pad);
+        bottom: calc(var(--pad) + 204px);
+        width: 162px;
+        height: 6px;
+        border-radius: 6px;
+        background: #0c202bcc;
+        overflow: hidden;
+      }
+      body.playing #armorbar {
+        display: block;
+      }
+      #armor {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: #8fc4ff;
+      }
+      #crosshair {
+        display: none;
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        width: 22px;
+        height: 22px;
+        margin: -11px 0 0 -11px;
+        pointer-events: none;
+        border: 2px solid #ffffffd0;
+        border-radius: 50%;
+        box-shadow: 0 0 0 1px #0008;
+      }
+      #crosshair::after {
+        content: '';
+        position: absolute;
+        left: 7px;
+        top: 7px;
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: #fff;
+      }
+      body.playing.armed #crosshair {
+        display: block;
+      }
+      #shop {
+        display: none;
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: min(380px, 90vw);
+        padding: 18px;
+        border-radius: 18px;
+        background: #0c202bf0;
+        border: 1px solid #7ddc7a88;
+      }
+      body.shopping #shop {
+        display: block;
+      }
+      #shop h3 {
+        margin: 0 0 2px;
+        font: 800 20px system-ui;
+        color: #7ddc7a;
+      }
+      #shop .sub {
+        font-size: 12.5px;
+        opacity: 0.8;
+        margin-bottom: 12px;
+      }
+      #shop .items button {
+        width: 100%;
+        justify-content: space-between;
+        border-radius: 10px;
+        margin: 4px 0;
+        background: #ffffff12;
+        height: 40px;
+      }
+      #shop .items button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      #shop .items em {
+        font-style: normal;
+        color: #9ef0a4;
+      }
+      #shop .items b {
+        display: inline-block;
+        width: 18px;
+        opacity: 0.6;
+      }
+      #shop .foot {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 10px;
+      }
+      #tfire,
+      #tgun {
+        display: none;
+      }
+      body.playing.armed #tfire,
+      body.playing.armed #tgun {
+        display: flex;
+      }
+      body.hide :is(#armorbar, #crosshair) {
+        display: none !important;
+      }
     </style>
   </head>
   <body>
@@ -1204,8 +1321,16 @@
         /></svg
       ><strong id="kmh">00</strong><small>KM/H</small><b id="gear">N</b>
     </div>
-    <div id="status" aria-live="polite"><div id="cash">$0</div><div id="stars" aria-label="Wanted level"><svg viewBox="0 0 24 24"><path d="m12 2.5 2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg><svg viewBox="0 0 24 24"><path d="m12 2.5 2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg><svg viewBox="0 0 24 24"><path d="m12 2.5 2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg></div></div>
+    <div id="status" aria-live="polite"><div id="cash">$0</div><div id="weapon"></div><div id="stars" aria-label="Wanted level"><svg viewBox="0 0 24 24"><path d="m12 2.5 2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg><svg viewBox="0 0 24 24"><path d="m12 2.5 2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg><svg viewBox="0 0 24 24"><path d="m12 2.5 2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg></div></div>
+    <div id="armorbar" aria-label="Body armour"><i id="armor"></i></div>
     <div id="health" aria-label="Health"><i></i></div>
+    <div id="crosshair"></div>
+    <section id="shop" aria-label="Gun shop">
+      <h3>Dockside Supply</h3>
+      <div class="sub">Click an item or press its number. Esc to leave.</div>
+      <div class="items"></div>
+      <div class="foot"><span class="cash"></span><button class="close">Leave</button></div>
+    </section>
     <div id="carhp" aria-label="Car condition"><i></i></div>
     <div id="objective" role="status"><small></small><span></span><b></b></div>
     <div id="hurt"></div>
@@ -1231,6 +1356,8 @@
       <div><b>V</b>Enhanced or classic graphics</div>
       <div><b>G</b>Restart the mountain drive</div>
       <div><b>Markers</b>Walk or drive into one to start a job</div>
+      <div><b>Click / F</b>Fire · <b style="min-width: 0">Tab</b> weapon</div>
+      <div><b>1 2 3</b>Fists, pistol, SMG</div>
       <div><b>X</b>Give up the current job</div>
       <div><b>Mouse</b>Drag to look, wheel to zoom</div>
       <div><b>P</b>Pause · <b style="min-width: 0">Esc</b> explore</div>
@@ -1240,6 +1367,8 @@
       <button id="tjump" class="tbtn" style="bottom: 170px">Jump</button>
       <button id="tcar" class="tbtn" style="bottom: 96px; right: 96px">Car</button>
       <button id="tkick" class="tbtn" style="bottom: 96px">Kick</button>
+      <button id="tfire" class="tbtn" style="bottom: 244px">Fire</button>
+      <button id="tgun" class="tbtn" style="bottom: 170px; right: 96px">Gun</button>
     </div>
     <!--BUNDLE-->
   </body>

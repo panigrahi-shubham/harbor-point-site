@@ -121,6 +121,37 @@ export function createEffects(scene, cam, renderer) {
     smoke.emit(x, y, z, (R() - 0.5) * 1.5, 0.6, (R() - 0.5) * 1.5, 1.2, 0.8, 2.6, [0.85, 0.85, 0.85], 0.35)
   }
 
+  // Bullet tracers: short-lived bright lines from the muzzle to the hit.
+  const TRACERS = 48
+  const tpos = new Float32Array(TRACERS * 6),
+    tcol = new Float32Array(TRACERS * 6),
+    tlife = new Float32Array(TRACERS)
+  const tg = new T.BufferGeometry()
+  tg.setAttribute('position', new T.BufferAttribute(tpos, 3))
+  tg.setAttribute('color', new T.BufferAttribute(tcol, 3))
+  const tracers = new T.LineSegments(
+    tg,
+    new T.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending }),
+  )
+  tracers.frustumCulled = false
+  scene.add(tracers)
+  let tnext = 0
+  function tracer(a, b) {
+    const i = tnext
+    tnext = (tnext + 1) % TRACERS
+    tpos.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6)
+    tlife[i] = 0.07
+  }
+  function muzzle(p) {
+    for (let i = 0; i < 3; i++) fire.emit(p.x, p.y, p.z, (R() - 0.5) * 2, R(), (R() - 0.5) * 2, 0.06, 0.5, 0.15, [1, 0.8, 0.4], 1)
+  }
+  // Where a bullet lands: sparks on metal and stone, dust elsewhere.
+  function impact(p, metal) {
+    for (let i = 0; i < (metal ? 6 : 3); i++)
+      fire.emit(p.x, p.y, p.z, (R() - 0.5) * 6, R() * 4, (R() - 0.5) * 6, 0.15 + R() * 0.1, 0.18, 0.05, [1, 0.75, 0.35], 1)
+    smoke.emit(p.x, p.y, p.z, 0, 0.5, 0, 0.6, 0.2, 0.9, [0.7, 0.68, 0.62], 0.5)
+  }
+
   // Mission markers: glowing columns of light with a ring on the ground.
   const beamTex = (() => {
     const c = document.createElement('canvas')
@@ -179,8 +210,14 @@ export function createEffects(scene, cam, renderer) {
     renderer.getDrawingBufferSize(buf)
     const s = buf.y / (2 * Math.tan((cam.fov * Math.PI) / 360))
     smoke.mat.uniforms.scale.value = fire.mat.uniforms.scale.value = s
+    for (let i = 0; i < TRACERS; i++) {
+      tlife[i] = Math.max(0, tlife[i] - dt)
+      const k = tlife[i] / 0.07
+      tcol.set([k, k * 0.85, k * 0.5, k * 0.4, k * 0.3, k * 0.15], i * 6)
+    }
+    tg.attributes.position.needsUpdate = tg.attributes.color.needsUpdate = true
     flashT = Math.max(0, flashT - dt)
     flash.intensity = flashT > 0 ? 900 * flashT * flashT : 0
   }
-  return { carSmoke, explode, puff, setMarkers, update }
+  return { carSmoke, explode, puff, setMarkers, update, tracer, muzzle, impact }
 }
