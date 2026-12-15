@@ -344,3 +344,17 @@ console.log('Weapons, bullet hits, armour and story unlocking passed.')
   }
 }
 console.log('Pass scenery placement passed.')
+{
+  // Pine Hollow: flat basin, reachable by road, and the Hollow Loop checkpoints sit on streets.
+  const { landscape } = await import('./highlands.js')
+  const { buildRoads } = await import('./roads.js')
+  const H = await import('./hollow.js')
+  for (const [x, z] of Object.values(H.PLACES)) assert.ok(Math.abs(landscape(x, z, true)) < 0.05, 'basin flat at ' + x)
+  assert.ok(landscape(-995, -190, true) > 5, 'the rim rises')
+  const r = buildRoads()
+  const route = r.path(r.nearest(18, -96), r.nearest(...H.PLACES.sawmill))
+  assert.ok(route && route.length > 20)
+  const job = MISSIONS.find((m) => m.id === 'hollow')
+  assert.ok(job && H.inHollow(job.start.x, job.start.z))
+}
+console.log('Pine Hollow passed.')

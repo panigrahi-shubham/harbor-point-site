@@ -1,5 +1,6 @@
 import { engine } from './sound.js'
 import { bend } from './highlands.js'
+import { MAIN, MAIN_Z, CROSS, LANE, NAME } from './hollow.js'
 import * as T from 'three'
 export function dashboard({ $, shore, streets, rows }) {
   let gear = 0
@@ -60,6 +61,19 @@ export function dashboard({ $, shore, streets, rows }) {
     k.beginPath()
     k.moveTo(-198, -96)
     for (let t = 0; t <= 660; t += 3) k.lineTo(-217 - t, bend(t))
+    k.stroke()
+    // Pine Hollow's streets.
+    k.strokeStyle = '#81989d'
+    k.lineWidth = 6
+    k.beginPath()
+    k.moveTo(MAIN.x0, MAIN_Z)
+    k.lineTo(MAIN.x1, MAIN_Z)
+    for (const c of CROSS) {
+      k.moveTo(c.x, c.z0)
+      k.lineTo(c.x, c.z1)
+    }
+    k.moveTo(LANE.x0, LANE.z)
+    k.lineTo(LANE.x1, LANE.z)
     k.stroke()
     for (let car of cars) {
       const { x: cx, z: cz } = car.body.position
@@ -175,8 +189,10 @@ export function dashboard({ $, shore, streets, rows }) {
                       : '')
     }
     const district =
-      p.x < -222
-        ? 'Verdant Pass'
+      p.x < -879
+        ? NAME
+        : p.x < -222
+          ? 'Verdant Pass'
         : p.z > shore(p.x) + 6
           ? 'Silver Beach'
           : p.z > shore(p.x) - 9

@@ -4,6 +4,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { gate, bend, width, length, landscape, seed } from './highlands.js'
+import { addSway } from './sway.js'
 
 const { PI, abs, atan, sign, max } = Math
 const tangent = (t) => (bend(t + 0.5) - bend(t - 0.5)) // dz per metre of t
@@ -38,6 +39,39 @@ const HOUSES = Array.from({ length: 14 }, (_, i) => {
   return [gate(t), bend(t) + (i % 2 ? 1 : -1) * (30 + seed(i, 20) * 31)]
 })
 
+// A pine: a trunk and three stacked cones, merged into one shape, 1 m tall.
+let pineCache = null
+function pineShape() {
+  if (!pineCache)
+    pineCache = mergeGeometries([
+      painted(new T.CylinderGeometry(0.012, 0.02, 0.3, 5).translate(0, 0.15, 0), 0x4a3a2c),
+      painted(new T.ConeGeometry(0.2, 0.42, 7).translate(0, 0.36, 0), 0x2f5232),
+      painted(new T.ConeGeometry(0.16, 0.36, 7).translate(0, 0.6, 0), 0x335a35),
+      painted(new T.ConeGeometry(0.11, 0.3, 7).translate(0, 0.84, 0), 0x3a6339),
+    ])
+  return pineCache
+}
+export const pineMaterial = new T.MeshLambertMaterial({ vertexColors: true })
+addSway(pineMaterial, 0.022)
+// list: [x, y, z, height, shade 0..1]
+export function plantPines(scene, list) {
+  const mesh = new T.InstancedMesh(pineShape(), pineMaterial, list.length)
+  const m = new T.Matrix4(),
+    q = new T.Quaternion(),
+    up = new T.Vector3(0, 1, 0),
+    c = new T.Color()
+  list.forEach(([x, y, z, h, k], i) => {
+    const w = h * (0.82 + k * 0.3)
+    m.compose(new T.Vector3(x, y - 0.5, z), q.setFromAxisAngle(up, k * 40), new T.Vector3(w, h, w))
+    mesh.setMatrixAt(i, m)
+    const v = 0.72 + k * 0.45
+    mesh.setColorAt(i, c.setRGB(v, v, v))
+  })
+  mesh.computeBoundingSphere()
+  scene.add(mesh)
+  return mesh
+}
+
 export function buildScenery(scene, houses = HOUSES) {
   const m4 = new T.Matrix4(),
     q = new T.Quaternion(),
@@ -63,12 +97,7 @@ export function buildScenery(scene, houses = HOUSES) {
   }
 
   // ---- Pines: a trunk and three stacked cones, merged into one shape, 1 m tall. ----
-  const pineGeo = mergeGeometries([
-    painted(new T.CylinderGeometry(0.012, 0.02, 0.3, 5).translate(0, 0.15, 0), 0x4a3a2c),
-    painted(new T.ConeGeometry(0.2, 0.42, 7).translate(0, 0.36, 0), 0x2f5232),
-    painted(new T.ConeGeometry(0.16, 0.36, 7).translate(0, 0.6, 0), 0x335a35),
-    painted(new T.ConeGeometry(0.11, 0.3, 7).translate(0, 0.84, 0), 0x3a6339),
-  ])
+  const pineGeo = pineShape()
   const pines = []
   for (let i = 0; i < 2600 && pines.length < 1100; i++) {
     const t = 45 + seed(i, 3301) * (length - 40),
@@ -89,7 +118,7 @@ export function buildScenery(scene, houses = HOUSES) {
     const k = 0.72 + seed(i, 3308) * 0.45
     pines.push([m4.clone(), col.setRGB(k, k * (0.96 + seed(i, 3309) * 0.1), k).clone()])
   }
-  const pineMesh = instanced(pineGeo, lambert(), pines)
+  const pineMesh = instanced(pineGeo, pineMaterial, pines)
   pineMesh.castShadow = false
 
   // ---- Grass tufts: crossed cards with blades painted on, on both verges. ----
@@ -112,6 +141,7 @@ export function buildScenery(scene, houses = HOUSES) {
     new T.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY(PI / 2),
   ])
   const tuftMat = new T.MeshLambertMaterial({ map: bladeTex, alphaTest: 0.45, side: T.DoubleSide })
+  addSway(tuftMat, 0.16)
   const tufts = []
   for (let i = 0; i < 9000 && tufts.length < 6500; i++) {
     const t = 30 + seed(i, 4401) * (length - 30),

@@ -1,6 +1,7 @@
 // Road graph for AI drivers: the town grid, the coast road and the mountain pass.
 // Nodes are road centre points; edges follow the road between them. Pure data, no rendering.
 import { gate, bend, length as passLength } from './highlands.js'
+import { MAIN, MAIN_Z, CROSS, LANE } from './hollow.js'
 
 export const STREETS = [-198, -148, -95, -42, 18, 73, 128, 184]
 export const ROWS = [-13, -55, -96, -137, -193, -246]
@@ -71,6 +72,23 @@ export function buildRoads() {
   for (let t = 0; t <= passLength - 10; t += 20) pass.push(node(gate(t), bend(t), t === 0 ? 'gate' : 'pass'))
   link(nodes.find((n) => n.tag === 'rowstart' && n.z === -96), pass[0])
   chain(pass)
+  // Pine Hollow: the main street continues from the end of the pass.
+  const crossAt = new Map(CROSS.map((c) => [c.x, node(c.x, MAIN_Z, 'hollow')]))
+  chain([
+    pass[pass.length - 1],
+    node(MAIN.x0, MAIN_Z, 'hollow'),
+    node(-930, MAIN_Z, 'hollow'),
+    crossAt.get(-990),
+    node(-1030, MAIN_Z, 'hollow'),
+    crossAt.get(-1065),
+    node(MAIN.x1 + 6, MAIN_Z, 'hollow'),
+  ])
+  for (const c of CROSS) {
+    const mid = crossAt.get(c.x)
+    chain([node(c.x, c.z0 + 6, 'hollow'), node(c.x, (c.z0 + MAIN_Z) / 2, 'hollow'), mid])
+    if (c.z1 > MAIN_Z + 1) chain([mid, node(c.x, LANE.z, 'hollow'), node(c.x, c.z1 - 4, 'hollow')])
+  }
+  chain([node(LANE.x0, LANE.z, 'hollow'), node(LANE.x1, LANE.z, 'hollow')])
 
   function nearest(x, z, filter = null) {
     let best = null,

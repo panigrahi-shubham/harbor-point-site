@@ -468,5 +468,5 @@ export function createEnvironment(ctx) {
     positions.setXYZ(i, 0, -120, 0)
     positions.needsUpdate = true
   }
-  return { state, update, setWeather, setHour, snap, weather: w, sunDir, moonDir, cutPower }
+  return { state, update, setWeather, setHour, snap, weather: w, sunDir, moonDir, cutPower, sky }
 }

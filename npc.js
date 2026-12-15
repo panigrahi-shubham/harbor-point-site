@@ -1,5 +1,6 @@
 // Pedestrians: they stroll the promenade, the beach and the town pavements, wave at Nico,
 // jump out of the way of fast cars, and tumble (then get back up) if they are hit.
+import { MAIN, MAIN_Z } from './hollow.js'
 import * as T from 'three'
 import { makeHuman, animate, randomLook } from './people.js'
 
@@ -41,6 +42,9 @@ export function createNPCs(ctx, phys, rnd) {
       end = Math.min(211, Math.sqrt((29 - r - 11) / 0.00208) - 42)
     paths.push({ type: 'row', z: r + (rnd() < 0.5 ? -1 : 1) * (hw + 0.95), min: -212, max: end - 8 })
   }
+  // Villagers on the pavements of Pine Hollow's main street.
+  for (let i = 0; i < 8; i++)
+    paths.push({ type: 'row', z: MAIN_Z + (i % 2 ? 1 : -1) * (MAIN.half + 1.6), min: MAIN.x1 + 6, max: MAIN.x0 - 24 })
   for (let i = 0; i < 8; i++) {
     const x = streets[i % streets.length]
     paths.push({ type: 'col', x: x + (rnd() < 0.5 ? -1 : 1) * 4.95, min: -270, max: shore(x) - 12 })

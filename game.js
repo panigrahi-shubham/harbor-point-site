@@ -24,6 +24,9 @@ import { createActors, gunFor } from './actors.js'
 import { createRunner } from './race.js'
 import { CONTACT } from './story.js'
 import { wetRoad } from './wetroad.js'
+import { createReflections } from './reflect.js'
+import { wind } from './sway.js'
+import { createBirds } from './birds.js'
 
 const PI = Math.PI
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -305,6 +308,10 @@ export function startGame(ctx) {
   const wet = wetRoad(ctx.ground[0])
   const glints = new Float32Array(7 * (ctx.lampHeads.length + 400))
   const skyFallback = new T.Color(0x8090a0)
+  // Car paint and glass reflect a small copy of the sky.
+  const reflections = createReflections(ctx.renderer, [ctx.carMat])
+  const reflGround = new T.Color()
+  const birds = createBirds(scene)
 
   const poles = createPoles(ctx, phys, env, (p) => {
     if (J.car?.body === p.car || Math.hypot(cam.position.x - p.x, cam.position.z - p.z) < 45)
@@ -2030,7 +2037,22 @@ export function startGame(ctx) {
     }
     wet.update(wetness, scene.fog ? scene.fog.color : skyFallback, cam, glints, gn)
     ctx.scenery?.setDetail(fx.quality !== 'classic')
+    wind.value.x += paused ? 0 : dt
+    birds.update(paused ? 0 : dt, env)
+    wind.value.y += ((env.weather.wind || 0.6) * 0.65 - wind.value.y) * Math.min(1, dt)
+    {
+      const su = env.sky.material.uniforms
+      reflGround.copy(ctx.hemi.groundColor).multiplyScalar(0.22 * ctx.hemi.intensity)
+      reflections.update(dt, su.top.value, su.horizon.value, reflGround, env.sunDir, su.sunColor.value)
+    }
+    // Where the sun is on screen, and how strongly it shines through (for sun shafts).
+    tmpV.copy(env.sunDir).multiplyScalar(1500).add(cam.position).project(cam)
+    const sunOn =
+      tmpV.z < 1 && Math.abs(tmpV.x) < 1.6 && Math.abs(tmpV.y) < 1.6 && env.sunDir.y > -0.02
+        ? (1 - env.state.night) * (1 - (env.weather.cloud || 0) * 0.9) * (1 - Math.min(1, (env.weather.fog || 0) * 90))
+        : 0
     fx.render(dt, {
+      sun: { x: tmpV.x * 0.5 + 0.5, y: tmpV.y * 0.5 + 0.5, k: sunOn * 0.8, color: env.sky.material.uniforms.sunColor.value },
       play: mode === 'play' && !paused,
       night: env.state.night,
       wet: env.weather.wet || 0,

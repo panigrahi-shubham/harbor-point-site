@@ -249,6 +249,46 @@ export const MISSIONS = [
       }
     },
   },
+  {
+    id: 'hollow',
+    title: 'Hollow Loop',
+    blurb: 'Hollow Motors in Pine Hollow wants its new coupe shaken down. Take it round the village checkpoints and bring it back.',
+    start: at(-962, -88),
+    build(api) {
+      let car = null,
+        next = 0
+      const points = [at(-990, -150), at(-1065, -122), at(-1048, -40), at(-990, -36), at(-944, -95)]
+      const names = ['the water tower road', 'the sawmill gate', 'the chapel lane', 'the chapel corner', 'Hollow Motors']
+      return {
+        setup() {
+          api.clearArea(-934, -91, 6)
+          car = api.spawnCar({ x: -934, z: -91, yaw: Math.PI, paint: 0x355f8a })
+        },
+        watch: wrecked(() => car),
+        steps: [
+          inCar(() => car, 'Get in the blue coupe outside Hollow Motors.'),
+          {
+            text: () =>
+              api.car() !== car
+                ? 'Get back in the coupe.'
+                : 'Checkpoint ' + (next + 1) + ' of ' + points.length + ': ' + names[next] + '.',
+            target: () => (api.car() !== car ? carPos(car) : points[next]),
+            time: 70,
+            check: () => {
+              if (api.car() !== car || !near(api.pos(), points[next], 8)) return
+              next++
+              if (next >= points.length) return 'done'
+              api.sound('check')
+            },
+          },
+        ],
+        reward: (left) => 350 + Math.round(left * 10 + Math.max(0, car.hp) * 2),
+        cleanup() {
+          if (car) car.temp = true
+        },
+      }
+    },
+  },
 ]
 
 export const ALL = [...MISSIONS, ...STORY]

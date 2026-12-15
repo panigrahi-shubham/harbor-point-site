@@ -1,5 +1,7 @@
 import { buildHighlands } from './highlands.js'
-import { buildScenery } from './scenery.js'
+import { buildScenery, plantPines } from './scenery.js'
+import { buildVillage } from './village.js'
+import { addSway } from './sway.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { startGame } from './game.js'
@@ -414,6 +416,7 @@ leafMat.onBeforeCompile = (shader) => {
     '#include <normal_fragment_maps>\n normal *= faceDirection;',
   )
 }
+addSway(leafMat, 0.03)
 const trees = []
 function tree(x, z, h = R(7.5, 13)) {
   h *= 1.13
@@ -1156,11 +1159,24 @@ const carGeo = new Map()
 function vehicle(c) {
   if (carGeo.has(c)) return carGeo.get(c)
   const parts = []
+  // shine: how glossy the clear coat is on each part (paint and glass 1, rubber and trim low).
+  const SHINE = new Map([
+    [0x292c2e, 0.15],
+    [0x181b1f, 0],
+    [0x979995, 0.7],
+    [0x172329, 0.2],
+    [0x1d2124, 0.1],
+  ])
+  function shine(g, c) {
+    const k = SHINE.has(c) ? SHINE.get(c) : 1
+    g.setAttribute('shine', new T.Float32BufferAttribute(new Array(g.attributes.position.count).fill(k), 1))
+  }
   function detail(x, y, z, w, h, d, c) {
     let g = unit.clone().scale(w, h, d).translate(x, y, z)
     const a = []
     for (let j = 0; j < 24; j++) a.push(...col(c).toArray())
     g.setAttribute('color', new T.Float32BufferAttribute(a, 3))
+    shine(g, c)
     parts.push(g)
   }
   detail(0, 0.49, 0, 4.28, 0.41, 1.82, c)
@@ -1175,6 +1191,7 @@ function vehicle(c) {
     const colors = []
     for (let i = 0; i < 24; i++) colors.push(...col(0x34495a).toArray())
     w.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    shine(w, 0x34495a)
     parts.push(w)
   }
   detail(-0.2, 1.09, 0, 2.02, 0.55, 1.57, 0x233440)
@@ -1194,8 +1211,26 @@ function vehicle(c) {
         const colors = []
         for (let n = 0; n < g.attributes.position.count; n++) colors.push(...col(c).toArray())
         g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+        shine(g, c)
         parts.push(g)
       }
+    }
+  }
+  // v7 body details for every car: bumpers, grille, plates, mirrors, door seams and sills.
+  {
+    const trim = 0x1d2124
+    detail(2.18, 0.42, 0, 0.12, 0.22, 1.86, trim)
+    detail(-2.18, 0.42, 0, 0.12, 0.22, 1.86, trim)
+    detail(2.2, 0.58, 0, 0.04, 0.12, 0.62, 0x2b2f33)
+    detail(2.25, 0.42, 0, 0.02, 0.13, 0.48, 0xe9e6dc)
+    detail(-2.25, 0.42, 0, 0.02, 0.13, 0.48, 0xe9e6dc)
+    for (let s of [-1, 1]) {
+      detail(0.62, 1.0, s * 0.98, 0.16, 0.1, 0.16, c)
+      detail(0.38, 0.62, s * 0.912, 0.02, 0.44, 0.012, 0x1d2124)
+      detail(-0.78, 0.62, s * 0.912, 0.02, 0.44, 0.012, 0x1d2124)
+      detail(0, 0.31, s * 0.9, 2.1, 0.08, 0.06, trim)
+      detail(1.34, 0.72, s * 0.9, 0.9, 0.05, 0.05, trim)
+      detail(-1.34, 0.72, s * 0.9, 0.9, 0.05, 0.05, trim)
     }
   }
   if (c === 0xf1a332) {
@@ -1230,7 +1265,27 @@ const carShadow = new T.MeshBasicMaterial({
   shadowPlane = new T.PlaneGeometry(6.38, 3.42).rotateX(-PI / 2)
 const traffic = [],
   parked = [],
-  carMat = new T.MeshLambertMaterial({ vertexColors: true })
+  carMat = new T.MeshPhysicalMaterial({
+    vertexColors: true,
+    roughness: 0.55,
+    metalness: 0,
+    clearcoat: 0.75,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 0.4,
+  })
+// Clear coat on paint and glass only; tyres and trim stay matte (the 'shine' attribute).
+carMat.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float shine;\nvarying float vShine;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShine = shine;')
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vShine;')
+    .replace(
+      '#include <lights_physical_fragment>',
+      '#include <lights_physical_fragment>\nmaterial.clearcoat *= vShine;\nmaterial.roughness = mix(0.92, material.roughness, vShine);',
+    )
+}
+carMat.customProgramCacheKey = () => 'car-shine'
 function car(x, z, a, lane = null) {
   const paint = pick(paints),
     obj = new T.Mesh(vehicle(paint), carMat)
@@ -1288,6 +1343,7 @@ for (let z of rows) {
 for (let x = -29.2; x <= 5.2; x += 2.85) for (let z of [-82.9, -68.1]) if (rand() < 0.8) car(x, z, PI / 2)
 const hills = buildHighlands({ scene, at, face, road, grass, plain, line, B, rock, tree, lamp, solids })
 const scenery = buildScenery(scene)
+buildVillage({ at, B, line, face, ground, walls, roof, entry, lot, ao, lamp, car, road, tree, pines: (l) => plantPines(scene, l) })
 forest()
 finish()
 const views = [

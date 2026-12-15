@@ -1,6 +1,18 @@
-# Harbor Point v6.0 · Rainy roads
+# Harbor Point v7.0 · Pine Hollow
 
-Open **Harbor-Point-v6.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+Open **Harbor-Point-v7.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+
+## v7: Pine Hollow and better graphics
+
+Drive to the end of Verdant Pass. The road no longer stops at a barrier: it carries on into **Pine Hollow**, a mountain village in a basin ringed by pine-covered slopes, with a lake beyond.
+
+- **The village.** A main street with two cross streets and a lane by the chapel. Along them are Pine Lodge, the Hollow Diner, a general store, a petrol station, Hollow Motors, a white chapel with a spire, a sawmill with log piles, a water tower and cottages. Windows light up at night, and villagers walk the main street.
+- **New job: Hollow Loop.** Start outside Hollow Motors. Take the blue coupe round five village checkpoints in 70 seconds. You earn more for time left and for bringing the car back undamaged.
+- **Police and AI.** The road network now runs through the village, so police, racers and routes reach it.
+- **Cars.** Every car has bumpers, a grille, number plates, mirrors, door seams and sills. The paint and glass have a clear coat that reflects the current sky; tyres and trim stay matte.
+- **Wind.** Trees, pines and grass sway, more strongly in rain and storms.
+- **Sun shafts.** In Enhanced quality, low sun streams through trees and between buildings.
+- **Birds.** Small flocks circle over the bay, the pass and the village by day.
 
 ## v6: rain, pines and wet roads
 
@@ -106,7 +118,7 @@ npm test
 npm run build
 ```
 
-The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover weapons and reloading, bullet hits, body armour, story unlocking, the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The tests also check that the pass scenery stays off the road. The build creates Harbor-Point-v6.html. Set `DEBUG=1` for an unminified build.
+The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover weapons and reloading, bullet hits, body armour, story unlocking, the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The tests also check that the pass scenery stays off the road, and that Pine Hollow is flat, reachable by road and holds its job. The build creates Harbor-Point-v7.html. Set `DEBUG=1` for an unminified build.
 
 | File | Purpose |
 | --- | --- |
@@ -133,6 +145,9 @@ The tests check the road surface and lane clearance, simulate a vehicle hitting 
 | effects.js | Smoke, fire, explosions, tyre spray and mission markers |
 | wetroad.js | Glossy wet road layer with puddles and reflected light streaks |
 | scenery.js | Pines, grass, fences, power lines and chevron signs on the pass |
+| hollow.js, village.js | Pine Hollow's layout data, and the village itself |
+| reflect.js | The sky reflection map for car paint and glass |
+| sway.js, birds.js | Wind sway for trees and grass, and the bird flocks |
 | test.mjs, build.mjs | Physics checks and single-file build |
 
 Three.js and cannon-es are distributed under the MIT license. Both license texts are included in the ZIP and in the HTML bundle.

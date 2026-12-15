@@ -46,6 +46,38 @@ const GRADE = {
     }`,
 }
 
+// Sun shafts: bright sky near the sun is smeared toward the sun's place on screen, so light
+// streams through gaps in trees and buildings. Off when the sun is low, hidden or clouded over.
+const SHAFTS = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uSun: { value: new T.Vector2(0.5, 0.5) },
+    uStrength: { value: 0 },
+    uColor: { value: new T.Color(1, 0.9, 0.75) },
+    uAspect: { value: 1.7 },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uSun; uniform float uStrength, uAspect; uniform vec3 uColor; varying vec2 vUv;
+    void main(){
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      if (uStrength > .001) {
+        vec2 d = (uSun - vUv) / 28. * .9;
+        vec2 p = vUv;
+        float acc = 0., w = 1.;
+        for (int i = 0; i < 28; i++) {
+          p += d;
+          vec3 s = texture2D(tDiffuse, p).rgb;
+          acc += smoothstep(.3, 1.0, dot(s, vec3(.2126,.7152,.0722))) * w;
+          w *= .955;
+        }
+        vec2 q = (vUv - uSun) * vec2(uAspect, 1.);
+        float fall = exp(-dot(q, q) * 2.2);
+        c += uColor * acc / 28. * uStrength * fall * 1.6;
+      }
+      gl_FragColor = vec4(c, 1.);
+    }`,
+}
+
 export function createFX(renderer, scene, cam) {
   renderer.toneMapping = T.NeutralToneMapping
   renderer.toneMappingExposure = 1.06
@@ -55,7 +87,9 @@ export function createFX(renderer, scene, cam) {
   const bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.18, 0.55, 0.92)
   const output = new OutputPass()
   const grade = new ShaderPass(GRADE)
+  const shafts = new ShaderPass(SHAFTS)
   composer.addPass(render)
+  composer.addPass(shafts)
   composer.addPass(bloom)
   composer.addPass(output)
   composer.addPass(grade)
@@ -93,7 +127,7 @@ export function createFX(renderer, scene, cam) {
       shake = Math.min(1, shake + v)
     },
     // night 0..1, speed 0..1, warm (dusk) 0..1, wet 0..1
-    render(dt, { night = 0, speed = 0, warm = 0, wet = 0, play = false } = {}) {
+    render(dt, { night = 0, speed = 0, warm = 0, wet = 0, play = false, sun = null } = {}) {
       time += dt
       shake = Math.max(0, shake - dt * 2.6)
       let moved = false
@@ -120,6 +154,14 @@ export function createFX(renderer, scene, cam) {
         u.uVignette.value = 0.3 + night * 0.12
         u.uTime.value = time % 100
         u.uWet.value = wet
+        const su = shafts.uniforms
+        shafts.enabled = !!sun && sun.k > 0.01
+        if (shafts.enabled) {
+          su.uSun.value.set(sun.x, sun.y)
+          su.uStrength.value = sun.k
+          su.uColor.value.copy(sun.color)
+          su.uAspect.value = innerWidth / innerHeight
+        }
         composer.render(dt)
       }
       if (moved) {

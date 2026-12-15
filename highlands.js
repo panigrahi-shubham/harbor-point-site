@@ -1,5 +1,6 @@
 // A road through a tropical valley. Positive distance runs west from the town.
 import * as T from 'three'
+import { basinMask } from './hollow.js'
 const { sin, cos, abs, max, min, sqrt, PI } = Math
 export const start = -217,
   length = 660
@@ -85,6 +86,9 @@ export function landscape(x, z, west) {
     if (t < 20) y = -1
     if (dist < width(t) + 2 && t <= length) y = -0.24
     if (t > length + 150) y -= t - length - 150
+    // Pine Hollow sits on flat ground in a basin at the end of the road.
+    const m = basinMask(x, z)
+    if (m < 1) y = y * m
   }
   return max(-10, west ? y : y * 0.54)
 }
@@ -223,8 +227,7 @@ export function buildHighlands(ctx) {
     const side = t % 2 === 0 ? -1 : 1
     lamp(gate(t), postZ(t, side), Math.atan(slope(t)) + (side > 0 ? PI : 0))
   }
-  B(gate(length), 0.54, bend(length), 0.5, 1, 2 * width(length), 0xa9a492)
-  solids.push([new T.Vector3(gate(length), 0.6, bend(length)), 0.33, 0.65, width(length), 0])
+  // The road carries on into Pine Hollow (village.js).
   // Broken bands of vegetation mark the folds of the valley.
   for (let i = 0; i < 3350; i++) {
     const t = 65 + seed(i, 409) * 590,

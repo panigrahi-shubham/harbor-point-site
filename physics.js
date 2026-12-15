@@ -5,6 +5,8 @@ export const G = { GROUND: 1, STATIC: 2, PROP: 4, PLAYER: 8, CAR: 16, TRAFFIC: 3
 export const ALL = 127
 export const SAND = -0.18
 
+import { BASIN, MAIN_Z } from './hollow.js'
+
 export function createPhysics(ctx) {
   const { solids, trees, lampHeads, edge } = ctx
   const world = new C.World({ gravity: new C.Vec3(0, -14, 0) })
@@ -94,7 +96,29 @@ export function createPhysics(ctx) {
   fixed(-264, 10, -242, 2, 20, 138)
   fixed(-264, 10, -9, 2, 20, 79)
   fixed(-569.75, -0.83, -60, 307.75, 1, 110, 0, M.ground, G.GROUND)
-  fixed(-879, 5, -65, 1.7, 12, 125)
+  // Pine Hollow: flat ground in the basin past the end of the pass, walled in by the slopes.
+  fixed(-1016, -0.83, -70, 139, 1, 118, 0, M.ground, G.GROUND)
+  {
+    const N = 28,
+      e = 1.06
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * Math.PI * 2,
+        a1 = ((i + 1) / N) * Math.PI * 2
+      const x0 = BASIN.x + Math.cos(a0) * BASIN.rx * e,
+        z0 = BASIN.z + Math.sin(a0) * BASIN.rz * e
+      const x1 = BASIN.x + Math.cos(a1) * BASIN.rx * e,
+        z1 = BASIN.z + Math.sin(a1) * BASIN.rz * e
+      // The pass comes in from the east: no wall where the ring lies over the pass.
+      if (Math.max(x0, x1) > -880) continue
+      const len = Math.hypot(x1 - x0, z1 - z0)
+      fixed((x0 + x1) / 2, 6, (z0 + z1) / 2, len / 2 + 0.6, 12, 1, Math.atan2(-(z1 - z0), x1 - x0))
+    }
+    // Short walls close the gaps between the ends of the pass walls and the ring.
+    const zn = BASIN.z - BASIN.rz * e * Math.sqrt(1 - ((-880 - BASIN.x) / (BASIN.rx * e)) ** 2)
+    const zs = BASIN.z + BASIN.rz * e * Math.sqrt(1 - ((-880 - BASIN.x) / (BASIN.rx * e)) ** 2)
+    fixed(-879, 6, (zn + MAIN_Z - 14.4) / 2, 1, 12, (MAIN_Z - 14.4 - zn) / 2)
+    fixed(-879, 6, (zs + MAIN_Z + 14.4) / 2, 1, 12, (zs - MAIN_Z - 14.4) / 2)
+  }
   fixed(244, 10, -235, 2, 20, 140)
   fixed(-10, 10, -374, 260, 20, 2)
 
