@@ -34,6 +34,8 @@ import { CONTACT } from './story.js'
 import { buildInteriors, ROOMS, dance } from './interiors.js'
 import { createFog, placeAt, findPlace, placesList, foundCount, CLUB_DOOR, ALL_FOUND_BONUS, clubOpen, DRINK_PRICE } from './explore.js'
 import { createBigMap } from './bigmap.js'
+import { createTalk } from './voice.js'
+import { SCENES, SPEAKERS, pedLine, copLine, BOUNCER, djBreak, talkSegment, songTitle, STATION_TAGS, STATION_DJ } from './dialogue.js'
 import { buildNightlife } from './nightlife.js'
 import * as Prop from './property.js'
 import { wetRoad } from './wetroad.js'
@@ -72,7 +74,9 @@ export function startGame(ctx) {
   const radio = createRadio(audio)
   // The club's sound system: Pulse 99 through the speakers, muffled out on the street.
   const clubRadio = createRadio(audio)
-  clubRadio.set(true, 1)
+  clubRadio.set(true, 3)
+  // Spoken lines and subtitles (voice.js); what is said is in dialogue.js.
+  const talk = createTalk({ audio })
   const fx = createFX(renderer, scene, cam)
   let baseFov = cam.fov
   const panel = dashboard(ctx)
@@ -617,6 +621,14 @@ export function startGame(ctx) {
   })()
 
   const missions = createMissions({
+    // Contacts talk at the start and end of each job; a failed job cuts the radio first.
+    scene(id, kind) {
+      const lines = kind && SCENES[id]?.[kind]
+      if (kind === 'intro' && lines && SPEAKERS[lines[0][0]]?.phone) audio.sfx('phone')
+      // A pass or a fail cuts off whatever was still being said about the job.
+      if (kind !== 'intro') talk.stop('scene')
+      if (lines) talk.play(lines, { channel: 'scene' })
+    },
     save,
     persist,
     pos: () => (J.car ? J.car.body.position : jb.position),
@@ -937,6 +949,7 @@ export function startGame(ctx) {
     effects.tracer(muzzle, end)
     audio.gunshot(muzzle, w.id === 'smg')
     npcs.panic(jb.position.x, jb.position.z, 40)
+    lastShot = clock
     alertAt = { x: jb.position.x, z: jb.position.z }
     // Witnesses call it in.
     if (policeNear(60)) crime(0.5, 'gunfire-cop', 4)
@@ -1266,7 +1279,111 @@ export function startGame(ctx) {
     }
   }
 
-  // ---------- Exploring: the world map and places to find ----------
+  // ---------- Talk: people in the street, the police and the radio ----------
+  const said = { street: -99, cop: -99, bouncer: -99 }
+  const pedModes = new Map()
+  const dj = { station: -1, song: -1, breaks: 0, talkN: 0, listening: false }
+  let lastShot = -99
+  const pedVoice = (n) => (npcs.list.indexOf(n) % 2 ? 'pedf' : 'pedm')
+  const newsCtx = () => ({ save, stars: wanted.stars, weather: env.state.weather })
+  function nearPed(r) {
+    let best = null,
+      bd = r
+    for (const n of npcs.list) {
+      if (['rag', 'getup', 'flee'].includes(n.mode)) continue
+      const d = Math.hypot(n.x - jb.position.x, n.z - jb.position.z)
+      if (d < bd) {
+        bd = d
+        best = n
+      }
+    }
+    return best
+  }
+  // T: Nico strikes up a conversation with the nearest person.
+  function chat() {
+    if (J.car || inside || J.ski) return false
+    const n = nearPed(3.2)
+    if (!n) {
+      toast('Nobody close enough to talk to.', 1.4)
+      return false
+    }
+    n.mode = 'wave'
+    n.timer = 5
+    n.waveCd = 25
+    J.yaw = Math.atan2(n.x - jb.position.x, n.z - jb.position.z)
+    said.street = clock
+    talk.play([['nico', pedLine('ask', rnd)], [pedVoice(n), pedLine('answer', rnd)]], { channel: 'street' })
+    return true
+  }
+  function streetTalk() {
+    const me = J.car?.body.position || jb.position
+    const ctxLine = { night: env.state.night > 0.5, weather: env.state.weather, hollow: me.x < -879, stars: wanted.stars }
+    for (const n of npcs.list) {
+      const prev = pedModes.get(n)
+      if (prev === n.mode) continue
+      pedModes.set(n, n.mode)
+      if (prev === undefined) continue
+      const d = Math.hypot(n.x - me.x, n.z - me.z)
+      if (d > 26) continue
+      let kind = null
+      if (n.mode === 'wave' && d < 4 && clock - said.street > 9) kind = 'greet'
+      else if (n.mode === 'rag' && clock - said.street > 2.5) kind = 'hit'
+      else if (n.mode === 'flee' && clock - said.street > 5) kind = clock - lastShot < 2 ? 'gun' : wanted.stars ? 'wanted' : 'bumped'
+      if (!kind || (kind === 'greet' && talk.busy())) continue
+      if (talk.play([[pedVoice(n), pedLine(kind, rnd, ctxLine)]], { channel: 'street' })) said.street = clock
+    }
+    // Officers on foot shout at Nico.
+    if (wanted.stars && clock - said.cop > 7) {
+      const cop = actors.list.find((a) => a.team === 'police' && a.mode !== 'down' && Math.hypot(a.x - me.x, a.z - me.z) < 24)
+      if (cop && talk.play([['cop', copLine(rnd)]], { channel: 'street' })) said.cop = clock
+    }
+    // The bouncer at Lowtide's door.
+    if (!J.car && !inside && Math.hypot(me.x - CLUB_DOOR.x, me.z - CLUB_DOOR.z) < 4 && clock - said.bouncer > 25) {
+      said.bouncer = clock
+      const line = !clubOpen(env.state.hour) ? BOUNCER.closed : wanted.stars ? BOUNCER.wanted : BOUNCER.open[Math.floor(rnd() * BOUNCER.open.length)]
+      talk.play([['bouncer', line]], { channel: 'street' })
+    }
+  }
+  // The car radio's DJs: a word between songs, ads, the weather and the news; Coast Talk never stops talking.
+  function radioTalk() {
+    const listening = mode === 'play' && !J.down && !!J.car && !J.car.bike && radio.on && inside?.id !== 'club'
+    if (!listening) {
+      if (dj.listening) {
+        talk.stop('radio')
+        talk.nowPlaying(null)
+      }
+      dj.listening = false
+      radio.duck = 1
+      return
+    }
+    const i = radio.station,
+      S = RADIO[i],
+      song = radio.song()
+    if (!dj.listening || i !== dj.station) {
+      talk.stop('radio')
+      dj.station = i
+      dj.song = song
+      dj.listening = true
+      if (!S.talk) {
+        const t = songTitle(i, song)
+        talk.play([[STATION_DJ[i], STATION_TAGS[i] + ' This is ' + t.artist + ', “' + t.title + '”.']], { channel: 'radio', tag: S.name })
+      }
+    } else if (!S.talk && song !== dj.song) {
+      talk.play(djBreak(i, dj.song, song, newsCtx(), dj.breaks++, rnd), { channel: 'radio', tag: S.name })
+      dj.song = song
+    }
+    if (S.talk && !talk.busy()) talk.play(talkSegment(dj.talkN++, newsCtx(), rnd), { channel: 'radio', tag: S.name })
+    radio.duck = talk.busy('radio') ? 0.3 : 1
+    const t = songTitle(i, song)
+    talk.nowPlaying(S.talk ? '<b>' + S.name + '</b>' + S.style : '<b>' + S.name + '</b>“' + t.title + '” · ' + t.artist)
+  }
+  function talkTick(dt) {
+    talk.tick(paused ? 0 : dt)
+    if (paused) return
+    if (mode === 'play' && !J.down) streetTalk()
+    radioTalk()
+  }
+
   const fog = createFog(save.seen)
   let fogStamp = 0,
     fogSaveT = 0,
@@ -1996,6 +2113,9 @@ export function startGame(ctx) {
       if (k === 'e') interact()
       if (k === 'q') kick()
       if (k === 'b') radioButton()
+      if (k === 't') chat()
+      if (k === 'j') toast('Voices: ' + talk.cycleMode() + (talk.mode === 'spoken' && !talk.hasSpeech ? ' (no speech voices here, so babble)' : ''), 2.2)
+      if (e.code === 'Enter') talk.skip()
       if (k === 'r') reset()
       if (k === 'x') missions.abandon()
       if (k === 'p') togglePause()
@@ -2735,6 +2855,7 @@ export function startGame(ctx) {
     const atPlayer = J.car?.body.position || jb.position
     ctx.river?.update(paused ? 0 : dt, { tint: ctx.water.material.uniforms.uTint.value, lights, camPos: cam.position })
     radio.tick(mode === 'play' && !paused && !J.down && !!J.car && !J.car.bike && inside?.id !== 'club')
+    talkTick(dt)
     if (inside?.tick) inside.tick(paused ? 0 : dt)
     {
       // Lowtide: loud inside, a thump through the wall outside while it is open.
@@ -3198,6 +3319,8 @@ export function startGame(ctx) {
     toggleMap,
     nightlife,
     places: placesList,
+    talk,
+    chat,
     get war() {
       return war
     },

@@ -498,7 +498,7 @@ console.log('Snowcap Peak, skiing and bikes passed.')
   for (const m of MISSIONS) for (const t of Turf.TURFS) assert.ok(Math.hypot(m.start.x - t.x, m.start.z - t.z) > t.r + 5, m.id + ' clear of ' + t.id)
   // Radio: every station plays drums, bass and chords each bar, the same way every time.
   const { STATIONS, stepNotes } = await import('./radio.js')
-  for (const st of STATIONS) {
+  for (const st of STATIONS.filter((s) => !s.talk)) {
     const kinds = new Set()
     for (let i = 0; i < 64; i++) for (const n of stepNotes(st, i)) kinds.add(n[0])
     for (const k of ['kick', 'bass', 'pad']) assert.ok(kinds.has(k), st.name + ' has ' + k)
@@ -581,3 +581,70 @@ console.log('Turf wars, radio and the Snowcap story passed.')
   assert.ok(E.clubOpen(22) && E.clubOpen(2) && !E.clubOpen(13) && !E.clubOpen(5) && E.clubOpen(20))
 }
 console.log('River, lake, world map and nightlife passed.')
+
+// v12: dialogue, voices and the radio's DJs.
+{
+  const D = await import('./dialogue.js')
+  const { createTalk } = await import('./voice.js')
+  const { ALL } = await import('./missions.js')
+  const { STATIONS } = await import('./radio.js')
+  // Every job has a scene for its start, a pass and a fail, and every line has a known speaker.
+  for (const m of ALL) for (const k of ['intro', 'pass', 'fail']) assert.ok(D.SCENES[m.id]?.[k]?.length, m.id + ' ' + k)
+  const lines = [...Object.values(D.SCENES).flatMap((s) => Object.values(s).flat()), ...D.TALK.flat(), ...D.ADS.flat()]
+  for (const [who, text] of lines) {
+    assert.ok(D.SPEAKERS[who], 'speaker ' + who)
+    assert.ok(text.length > 3 && text.length < 160, text)
+  }
+  // Story contacts speak in their own scenes; street jobs come by phone from Dez.
+  assert.equal(D.SCENES.settle.intro[0][0], 'vera')
+  assert.equal(D.SCENES.firsttracks.intro[0][0], 'marta')
+  assert.ok(D.SPEAKERS[D.SCENES.borrowed.intro[0][0]].phone)
+  // Five stations: four of music and a talk station, each with its own DJ.
+  assert.equal(STATIONS.length, 5)
+  assert.equal(STATIONS.filter((s) => s.talk).length, 1)
+  assert.equal(D.STATION_DJ.length, STATIONS.length)
+  for (const id of D.STATION_DJ) assert.ok(D.SPEAKERS[id].radio)
+  assert.deepEqual(D.songTitle(1, 42), D.songTitle(1, 42))
+  const titles = new Set(Array.from({ length: 12 }, (_, i) => D.songTitle(0, i).title))
+  assert.ok(titles.size > 6, 'songs have different names')
+  const seq = (() => {
+    let a = 1
+    return () => ((a = (a * 16807) % 2147483647) / 2147483647)
+  })()
+  for (let n = 0; n < 4; n++) {
+    const brk = D.djBreak(1, 5, 6, { save: Save.fresh(), stars: 0, weather: 'rain' }, n, seq)
+    assert.ok(brk.length >= 2 && brk[0][1].includes('Pulse 99') && brk.at(-1)[1].includes(D.songTitle(1, 6).title))
+  }
+  assert.ok(D.djBreak(0, 1, 2, { save: Save.fresh(), weather: 'snow' }, 3, seq).some((l) => /Snow/.test(l[1])))
+  // The news follows what Nico has done.
+  const s = Save.fresh()
+  assert.ok(!D.newsItems({ save: s }).some((t) => /armoured van/.test(t)))
+  s.done.lastcall = true
+  s.turf.sawmill = true
+  assert.ok(D.newsItems({ save: s }).some((t) => /armoured van/.test(t)))
+  assert.ok(D.newsItems({ save: s, stars: 4 })[0].includes('chasing'))
+  assert.ok(D.talkSegment(1, { save: s }, seq).length >= 3)
+  // The street: weather and wanted levels change what people say.
+  assert.ok(D.PED.rain.includes(D.pedLine('greet', seq, { weather: 'rain' })))
+  assert.ok(D.PED.wanted.includes(D.pedLine('greet', seq, { stars: 2 })))
+  // The talk queue (no browser): scenes queue up, the street can't cut into a scene, a scene cuts the radio.
+  const audio = { context: null, enabled: false, output: null }
+  const t = createTalk({ audio, storage: null })
+  let radioDone = null
+  assert.ok(t.play([['gil', 'Coast Talk, go ahead.']], { channel: 'radio', done: (why) => (radioDone = why || 'end') }))
+  assert.ok(t.play([['vera', 'One.'], ['nico', 'Two.']], { channel: 'scene' }))
+  assert.equal(radioDone, 'cut')
+  assert.equal(t.play([['pedm', 'Hey!']], { channel: 'street' }), false)
+  assert.equal(t.play([['gil', 'Back again.']], { channel: 'radio' }), false)
+  t.play([['marta', 'Three.']], { channel: 'scene' })
+  assert.equal(t.current.line[1], 'One.')
+  t.tick(5)
+  assert.equal(t.current.line[1], 'Two.')
+  t.skip()
+  assert.equal(t.current.line[1], 'Three.')
+  t.tick(5)
+  assert.equal(t.busy(), false)
+  assert.equal(t.mode, 'spoken')
+  assert.equal(t.cycleMode(), 'babble')
+}
+console.log('Dialogue, voices and the radio passed.')

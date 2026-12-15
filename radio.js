@@ -79,12 +79,39 @@ export const STATIONS = [
     leadRate: 0.45,
     boomChick: true,
   },
+  {
+    name: 'Lowtide FM',
+    style: 'House, live from the club',
+    bpm: 124,
+    swing: 0,
+    keys: [53, 57, 50, 55],
+    chords: [
+      [0, MIN7],
+      [5, MIN7],
+      [10, MAJ7],
+      [3, MAJ7],
+    ],
+    scale: [0, 3, 5, 7, 10],
+    pad: 'sawtooth',
+    lead: 'square',
+    bass: 'sawtooth',
+    drums: { kick: [0, 4, 8, 12], snare: [4, 12], hat: 2, hatLevel: 0.22, open: [2, 6, 10, 14] },
+    leadRate: 0.4,
+    offbeat: true,
+  },
+  {
+    name: 'Coast Talk 88',
+    style: 'Call-in talk with Gil Barron',
+    bpm: 100,
+    talk: true,
+  },
 ]
 export const SONG_BARS = 32
 
 // What plays on one 16th-note step of a station: a list of notes, each
 // [kind, midi or null, start offset in steps, length in steps, level]. Pure, for tests.
 export function stepNotes(st, step) {
+  if (st.talk) return []
   const bar = floor(step / 16),
     s = step % 16,
     song = floor(bar / SONG_BARS),
@@ -100,7 +127,9 @@ export function stepNotes(st, step) {
   if (s === 0) for (let i = 0; i < shape.length; i++) out.push(['pad', key + root + shape[i] + (i ? 0 : 12), st.pad === 'pluck' ? i * 0.15 : 0, 16, 0.5])
   if (st.pad === 'pluck' && s === 8) for (let i = 0; i < shape.length; i++) out.push(['pad', key + root + shape[i] + 12, i * 0.12, 8, 0.35])
   // Bass: on the beat, or eighth notes on the synth station; root and fifth on the porch.
-  if (st.arp ? s % 2 === 0 : s % 8 === 0) {
+  if (st.offbeat) {
+    if (s % 4 === 2) out.push(['bass', key + root - 12 + (s === 10 ? 12 : 0), 0, 1.5, 0.9])
+  } else if (st.arp ? s % 2 === 0 : s % 8 === 0) {
     const fifth = st.boomChick && s === 8 ? 7 : 0
     out.push(['bass', key + root - 12 + fifth + (st.arp && s % 4 === 2 ? 12 : 0), 0, st.arp ? 1.6 : 6, 0.8])
   }
@@ -216,11 +245,12 @@ export function createRadio(audio) {
     else if (kind === 'lead') tone(s.lead, mtof(m), at, dur, (s.lead === 'square' ? 0.04 : 0.08) * lvl, { attack: 0.02, cutoff: s.lead === 'square' ? 3000 : 0 })
   }
   // Call every frame. playing: whether Nico is in a car with the radio on.
+  let duck = 1
   // level and cutoff let the same player sound like a club through a wall.
   function tick(playing, level = 0.55, cutoff = 5200) {
     if (!init()) return
     const want = playing && on
-    bus.gain.setTargetAtTime(want ? level : 0, ac.currentTime, want ? 0.25 : 0.08)
+    bus.gain.setTargetAtTime(want ? level * duck : 0, ac.currentTime, want ? 0.25 : 0.08)
     filter.frequency.setTargetAtTime(cutoff, ac.currentTime, 0.1)
     if (!want) return
     const sd = stepDur(),
@@ -236,6 +266,17 @@ export function createRadio(audio) {
   }
   return {
     tick,
+    // Music drops under the DJ's voice.
+    set duck(v) {
+      duck = v
+    },
+    // Which song is playing now on a station (songs follow the station's own clock).
+    song(i = station) {
+      const st = STATIONS[i]
+      if (!ac || st.talk) return ac ? Math.floor(ac.currentTime / 75) : 0
+      const sd = 60 / st.bpm / 4
+      return Math.floor(ac.currentTime / sd / 16 / SONG_BARS)
+    },
     get node() {
       return bus
     },

@@ -1,6 +1,31 @@
-# Harbor Point v11.0 · River, map and nightlife
+# Harbor Point v12.0 · Voices and radio
 
-Open **Harbor-Point-v11.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+Open **Harbor-Point-v12.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+
+## v12: dialogue, voices and a talking radio
+
+- **People talk.** Lines are spoken aloud and shown as subtitles with the speaker's name.
+  - Spoken lines use your browser's own speech voices. Each character gets their own voice, pitch and pace.
+  - Where the browser has no voices, characters "babble" in short synth syllables instead.
+  - Press **J** to switch between spoken voices, babble and off.
+  - Press **Enter** to skip a line.
+- **Scenes for every job.** Each job has lines when it starts, when you pass and when you fail.
+  - Vera Kane and Marta Lund talk Nico through their missions, and Rook shows up for Gull Season.
+  - The street jobs come in as a phone call from **Dez**, a fixer.
+- **The street.**
+  - Press **T** next to someone to chat. Nico asks a question and they answer, often with a tip about the world.
+  - People greet you, and what they say depends on the time of day, the weather, the place and whether the police want you.
+  - They shout when you knock them down, scream when shots are fired, and point you out when you're wanted.
+  - Police on foot yell at you during a chase.
+  - Lowtide's bouncer tells you whether you can go in.
+- **The radio has DJs.** Every song now has a name and an artist, shown at the top of the screen while you drive.
+  - Between songs the station's DJ comes on. They name the song that just played and introduce the next one. Some breaks also have an ad, the weather or the news.
+  - The news follows what you've done, such as turf you've taken, the armoured van, a downed helicopter, a chase in progress or the places you've found.
+  - Music dips while the DJ talks.
+- **Two new stations,** making five:
+  - **Lowtide FM:** house music, live from the club. It's also what plays inside Lowtide.
+  - **Coast Talk 88:** a call-in show where Gil Barron takes calls from locals about the Gulls, the new bridge, the club next door and the Hollow Diner's pie.
+- **Saves.** Your v11 save still loads.
 
 ## v11: Silverrun River, the world map and Harbor Point after dark
 
@@ -171,6 +196,9 @@ Streetlights break when struck by a moving physics car. The pole falls, sparks s
 | Q | Kick a prop or shove a car |
 | B | Change the radio station in a car |
 | N | Open or close the world map (or click the minimap) |
+| T | Talk to the person next to you |
+| Enter | Skip a line of dialogue |
+| J | Voices: spoken, babble or off |
 | R | Return Nico to the promenade, flip a car upright, or go back to the top of the ski run |
 | M | Mute or restore the sound |
 | V | Switch between Enhanced and Classic graphics |

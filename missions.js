@@ -325,14 +325,16 @@ export function createMissions(api) {
       run.setup?.()
       api.banner(def.title, def.blurb, 4.5)
       api.sound('start')
+      api.scene?.(def.id, 'intro')
       next()
     },
     fail(reason, quiet = false) {
       if (!active) return
       const def = active.def
       end()
-      if (quiet) return
+      if (quiet) return api.scene?.(def.id, null)
       api.banner('Mission failed', reason || def.title, 3.5)
+      api.scene?.(def.id, 'fail')
       api.sound('fail')
     },
     abandon() {
@@ -397,6 +399,7 @@ export function createMissions(api) {
     end()
     api.persist()
     api.banner('Mission passed', money(pay) + (first ? '' : ' · replay') + ' · ' + time.toFixed(1) + ' s', 4)
+    api.scene?.(def.id, 'pass')
     api.sound('pass')
   }
   function end() {

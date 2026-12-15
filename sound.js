@@ -446,6 +446,11 @@ export function soundscape($) {
       burst(3000, 1.4, 0.18, 0.2, 0.5)
       return
     }
+    if (name === 'phone') {
+      // Two short trills, like a phone ringing.
+      for (const d of [0, 0.5]) for (let i = 0; i < 6; i++) tone(i % 2 ? 1180 : 940, i % 2 ? 1180 : 940, 0.05, 0.05, d + i * 0.05, { type: 'square' })
+      return
+    }
     if (name === 'radio') {
       // Crackle and a burst of squelch, like a police radio call.
       for (let i = 0; i < 9; i++) burst(1700 + Math.random() * 600, 0.08, 0.16, i * 0.07, 2.5)
