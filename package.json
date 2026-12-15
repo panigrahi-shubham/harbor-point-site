@@ -1,7 +1,7 @@
 {
   "name": "harbor-point",
-  "version": "13.0.0",
-  "description": "Harbor Point phase 2: weapons, police on foot, shops and the Vera Kane story",
+  "version": "14.0.0",
+  "description": "Harbor Point: an original open-world driving and crime game in one offline HTML file",
   "scripts": {
     "build": "node build.mjs",
     "test": "node test.mjs"

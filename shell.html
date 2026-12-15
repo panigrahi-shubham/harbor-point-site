@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Harbor Point · v13</title>
+    <title>Harbor Point · v14</title>
     <style>
       * {
         box-sizing: border-box;
@@ -270,6 +270,24 @@
         pointer-events: none;
         display: none;
         box-shadow: 0 2px 8px #0004;
+      }
+      #fps {
+        position: fixed;
+        left: 8px;
+        top: 8px;
+        z-index: 30;
+        padding: 5px 8px;
+        border-radius: 6px;
+        background: #0009;
+        color: #e8f3ff;
+        font: 600 11px/1.35 ui-monospace, Menlo, Consolas, monospace;
+        white-space: pre;
+        pointer-events: none;
+      }
+      label.check {
+        display: flex;
+        align-items: center;
+        gap: 6px;
       }
       #touch {
         display: none;
@@ -1309,10 +1327,13 @@
         <label
           >Graphics
           <select id="quality" aria-label="Graphics quality">
-            <option value="enhanced">Enhanced</option>
-            <option value="classic">Classic (faster)</option>
+            <option value="auto">Auto (for this device)</option>
+            <option value="high">High</option>
+            <option value="balanced">Balanced</option>
+            <option value="phone">Phone (fastest)</option>
           </select></label
         >
+        <label class="check"><input id="showfps" type="checkbox" /> Show frame rate</label>
         <label><b>Weather</b></label>
         <div id="wx" role="group" aria-label="Weather">
           <button data-w="clear">Clear</button><button data-w="cloudy">Cloudy</button
@@ -1325,6 +1346,7 @@
         /></label>
       </div>
     </section>
+    <div id="fps" hidden></div>
     <div id="prompt" role="status"></div>
     <div id="toast" role="status"></div>
     <canvas id="map" width="360" height="360" aria-label="Street map"></canvas>
@@ -1384,7 +1406,7 @@
       <div><b>Q</b>Kick or shove</div>
       <div><b>R</b>Flip the car · respawn</div>
       <div><b>C / M</b>Hood camera / mute</div>
-      <div><b>V</b>Enhanced or classic graphics</div>
+      <div><b>V</b>Graphics: Auto, High, Balanced, Phone</div>
       <div><b>G</b>Restart the mountain drive</div>
       <div><b>Markers</b>Walk or drive into one to start a job</div>
       <div><b>Click / F</b>Fire · <b style="min-width: 0">Tab</b> weapon</div>

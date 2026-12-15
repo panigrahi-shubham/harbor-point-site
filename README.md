@@ -1,6 +1,31 @@
-# Harbor Point v13.0 · New cars, pickups and pines
+# Harbor Point v14.0 · Runs on phones
 
-Open **Harbor-Point-v13.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+Open **Harbor-Point-v14.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+
+## v14: built to run on phones
+
+Big open-world games from the PS2 era fit a whole county into very little memory and GPU time with a handful of tricks. v14 applies the same ideas to Harbor Point, written from scratch for this game (`graphics.js`):
+
+- **World cells (streaming).** The town, the pass, Pine Hollow and their details are cut into 160 m cells. Cells past the draw distance are not drawn, and their geometry is only sent to the GPU when you come near. Cells you leave far behind give their GPU memory back.
+- **Draw distance and haze.** Each preset has a draw distance, and the haze thickens so buildings fade out before they stop. The hills are never cut off: past the near distance they switch to a coarse mesh, so the horizon still has its mountains.
+- **Level of detail.**
+  - Terrain tiles switch to a coarse mesh away from the camera.
+  - Each pine switches between the model and a simple cone by its own distance.
+  - Small parts such as sills, rocks and posts stop drawing before buildings do.
+  - People and props drop out when they would only be a few pixels tall.
+- **Far traffic in one batch.** Past a set distance each car becomes a simple low shape in its own paint colour. All of those are drawn together in two draw calls, one for cars and one for pickups. Close cars keep the full model, and the closest get real turning wheels.
+- **Graphics presets:** Auto, High, Balanced and Phone (see Graphics below). Auto picks one for your device and adjusts the resolution to hold the frame rate. **Show frame rate** in the clock panel shows the meter.
+
+Measured in headless Chrome with software rendering (so the numbers compare versions, not real devices):
+
+| Place | v13 | v14 Phone preset | v14 High |
+| --- | --- | --- | --- |
+| Town overview | 536 ms, 981 draws, 1,175k tris | 137 ms, 405 draws, 320k tris | 741 ms, 891 draws, 416k tris |
+| Town street | 517 ms, 518 draws, 948k tris | 148 ms, 359 draws, 389k tris | 663 ms, 671 draws, 651k tris |
+| Verdant Pass | 245 ms, 211 draws, 956k tris | 88 ms, 220 draws, 301k tris | 369 ms, 304 draws, 548k tris |
+| Pine Hollow | 210 ms, 143 draws, 726k tris | 78 ms, 160 draws, 143k tris | 297 ms, 197 draws, 227k tris |
+
+The v13 and Phone columns use an 844 x 390 phone screen. The High column uses a 1280 x 720 window, so compare it with v13 on that window: 862, 733, 398 and 360 ms. Gameplay and saves are unchanged. A v13 save loads as before, and a v13 graphics choice carries over (Enhanced becomes High, Classic becomes Balanced).
 
 ## v13: your models on the road and in the forests
 
@@ -225,9 +250,12 @@ Drag to look around and scroll to zoom. Right-drag to pan in Explore. Touch devi
 
 ## Graphics
 
-**Enhanced** graphics render in HDR with tone mapping. Streetlights, headlights, tail lights and lit windows glow at night, and the sun glints by day. A light colour grade adds warmth at sunrise and sunset and a soft vignette. Above about 50 km/h the view widens and the screen edges blur with speed. Hard crashes shake the camera.
+Choose a preset under **Graphics** in the clock panel, or press **V** to cycle through them. The choice is remembered. **Show frame rate** in the same panel puts a small meter in the top left corner: frames per second, draw calls, triangles, the preset and the draw distance.
 
-**Classic** graphics render exactly as v3 did and run faster. Phones and small windows start in Classic. Change it under **Graphics** in the clock panel or press **V**. The choice is remembered.
+- **Auto** (the default) picks a preset for your device. Phones, tablets and software rendering get Phone, laptops with integrated graphics get Balanced, and other computers get High. While you play, Auto lowers the render resolution if the frame rate stays under about 26 fps, and drops a preset if that is not enough. It raises the resolution again when there is headroom.
+- **High** draws everything to the horizon, with 4096 px sun shadows and **Enhanced** effects: HDR with tone mapping, glow from streetlights, headlights, tail lights and lit windows at night, sun glints, sun shafts, a light colour grade, speed blur and camera shake on hard crashes.
+- **Balanced** draws to 1.1 km with 2048 px shadows and the plain renderer (the old Classic look), at up to 1.25x resolution.
+- **Phone** draws to 560 m with thicker haze, no sun shadows, no anti-aliasing, no grass tufts and 1x resolution. People, cars and small details drop out sooner. The hills stay on the horizon in every preset.
 
 ## Weather and sound
 

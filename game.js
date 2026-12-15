@@ -44,6 +44,7 @@ import { wind } from './sway.js'
 import { createBirds } from './birds.js'
 import { KINDS, kindOf, createWheels } from './models.js'
 import { pineDetail } from './scenery.js'
+import { createStreaming, createFarCars, createGraphics, PRESETS } from './graphics.js'
 
 const PI = Math.PI
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -408,6 +409,27 @@ export function startGame(ctx) {
   const reflections = createReflections(ctx.renderer, [ctx.carMat])
   const reflGround = new T.Color()
   const birds = createBirds(scene)
+  // v14: world streaming, level of detail and graphics presets (graphics.js).
+  const streaming = createStreaming({ scene, cam, renderer })
+  for (const [mesh, kind] of ctx.streamCells || []) streaming.addCell(mesh, kind)
+  for (const [fine, coarse] of ctx.terrainTiles || []) streaming.addTerrain(fine, coarse)
+  const farCars = createFarCars(scene, KINDS)
+  renderer.info.autoReset = false
+  const graphics = createGraphics({
+    renderer,
+    scene,
+    sun: ctx.sun,
+    fx,
+    streaming,
+    scenery: ctx.scenery,
+    setWheels: (w) => wheels.set(w),
+    onChange(name) {
+      renderer.shadowMap.needsUpdate = true
+      const q = document.querySelector('#quality')
+      if (q) q.value = graphics?.mode ?? q.value
+      document.body.dataset.gfx = name
+    },
+  })
 
   const poles = createPoles(ctx, phys, env, (p) => {
     if (J.car?.body === p.car || Math.hypot(cam.position.x - p.x, cam.position.z - p.z) < 45)
@@ -2856,6 +2878,7 @@ export function startGame(ctx) {
     snowTick()
     slopes.update(paused ? 0 : dt, Math.hypot(cam.position.x - LIFT.bottom[0], cam.position.z - (LIFT.bottom[1] + LIFT.top[1]) / 2) < 420)
     env.update(dt, !paused)
+    graphics.fog(scene.fog)
     // Indoors: soft, even light whatever the hour, and no sun through the roof.
     if (inside) {
       ctx.sun.intensity *= 0.2
@@ -2870,7 +2893,7 @@ export function startGame(ctx) {
     ctx.river?.update(paused ? 0 : dt, { tint: ctx.water.material.uniforms.uTint.value, lights, camPos: cam.position })
     radio.tick(mode === 'play' && !paused && !J.down && !!J.car && !J.car.bike && inside?.id !== 'club')
     talkTick(dt)
-    pineDetail(cam.position)
+    pineDetail(cam.position, graphics.cfg.pines, graphics.cfg.draw)
     if (!inside)
       wheels.tick(cars, cam, paused ? 0 : dt, (c) => {
         if (c !== J.car) return 0
@@ -3124,7 +3147,6 @@ export function startGame(ctx) {
       }
     }
     wet.update(wetness, scene.fog ? scene.fog.color : skyFallback, cam, glints, gn)
-    ctx.scenery?.setDetail(fx.quality !== 'classic')
     wind.value.x += paused ? 0 : dt
     birds.update(paused ? 0 : dt, env)
     wind.value.y += ((env.weather.wind || 0.6) * 0.65 - wind.value.y) * Math.min(1, dt)
@@ -3133,6 +3155,9 @@ export function startGame(ctx) {
       reflGround.copy(ctx.hemi.groundColor).multiplyScalar(0.22 * ctx.hemi.intensity)
       reflections.update(dt, su.top.value, su.horizon.value, reflGround, env.sunDir, su.sunColor.value)
     }
+    streaming.update(dt)
+    farCars.update(cars, cam, graphics.cfg.carNear, graphics.cfg.draw, kindOf, J.car)
+    renderer.info.reset()
     // Where the sun is on screen, and how strongly it shines through (for sun shafts).
     tmpV.copy(env.sunDir).multiplyScalar(1500).add(cam.position).project(cam)
     const sunOn =
@@ -3147,6 +3172,8 @@ export function startGame(ctx) {
       speed: paused ? 0 : clamp((kmh - 14) / 26, 0, 1),
       warm: Math.max(0, 1 - Math.abs(hour - 18.4) / 1.6, 1 - Math.abs(hour - 6.2) / 1.4) * (1 - (env.weather.cloud || 0) * 0.7),
     })
+    graphics.tick(dt, renderer.info)
+    meterTick(dt)
     if (saved) {
       cam.position.copy(saved[0])
       cam.quaternion.copy(saved[1])
@@ -3190,18 +3217,50 @@ export function startGame(ctx) {
     env.state.daySeconds = +e.target.value
     e.target.blur()
   }
+  // v14: graphics presets. Auto picks one for this device and trades resolution for frame rate.
   const quality = $('#quality')
-  quality.value = fx.quality
+  quality.value = graphics.mode
   quality.onchange = (e) => {
-    fx.setQuality(e.target.value)
-    renderer.shadowMap.needsUpdate = true
+    graphics.choose(e.target.value)
     e.target.blur()
   }
+  const ORDER = ['auto', 'high', 'balanced', 'phone']
   function toggleQuality() {
-    fx.setQuality(fx.quality === 'enhanced' ? 'classic' : 'enhanced')
-    quality.value = fx.quality
-    renderer.shadowMap.needsUpdate = true
-    toast(fx.quality === 'enhanced' ? 'Graphics: Enhanced' : 'Graphics: Classic')
+    graphics.choose(ORDER[(ORDER.indexOf(graphics.mode) + 1) % ORDER.length])
+    quality.value = graphics.mode
+    toast('Graphics: ' + (graphics.mode === 'auto' ? 'Auto (' + PRESETS[graphics.name].label + ')' : PRESETS[graphics.mode].label))
+  }
+  // Frame meter: frames per second, draw calls and triangles, top left. Saved between visits.
+  const meterBox = $('#fps'),
+    meterCheck = $('#showfps')
+  let meterOn = false,
+    meterT = 0
+  try {
+    meterOn = localStorage.getItem('harbor.fps') === '1'
+  } catch {}
+  function showMeter(on) {
+    meterOn = on
+    meterBox.hidden = !on
+    meterCheck.checked = on
+    try {
+      localStorage.setItem('harbor.fps', on ? '1' : '0')
+    } catch {}
+  }
+  meterCheck.onchange = (e) => {
+    showMeter(e.target.checked)
+    e.target.blur()
+  }
+  showMeter(meterOn)
+  function meterTick(dt) {
+    if (!meterOn || (meterT -= dt) > 0) return
+    meterT = 0.5
+    const m = graphics.meter,
+      st = streaming.stats
+    meterBox.textContent =
+      Math.round(m.fps) + ' fps · ' + m.ms.toFixed(1) + ' ms\n' +
+      m.calls + ' draws · ' + Math.round(m.tris / 1000) + 'k tris\n' +
+      PRESETS[graphics.name].label + (graphics.mode === 'auto' ? ' (auto)' : '') + ' · ' + Math.round(graphics.pixelRatio() * 100) / 100 + 'x\n' +
+      'cells ' + st.drawnCells + '/' + st.cells + ' · far ' + Math.round(graphics.cfg.draw) + ' m'
   }
   $('#envtoggle').onclick = () => {
     $('#envtoggle').setAttribute('aria-expanded', document.body.classList.toggle('envopen'))
@@ -3275,7 +3334,7 @@ export function startGame(ctx) {
         : Math.min(76, Math.max(39, (2 * Math.atan(0.467 / aspect) * 180) / PI))
     baseFov = cam.fov
     cam.updateProjectionMatrix()
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.45, 1900 / innerWidth))
+    renderer.setPixelRatio(graphics.pixelRatio())
     renderer.setSize(innerWidth, innerHeight)
     fx.resize()
   }
@@ -3287,7 +3346,12 @@ export function startGame(ctx) {
   let before = performance.now()
   $('#msg').remove()
   // Expose a small handle for testing in the browser console.
+  graphics.apply()
   window.harbor = {
+    renderer,
+    graphics,
+    streaming,
+    farCars,
     audio,
     fx,
     poles,

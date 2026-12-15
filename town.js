@@ -2,11 +2,12 @@ import { buildHighlands } from './highlands.js'
 import { buildScenery, plantPines } from './scenery.js'
 import { buildVillage } from './village.js'
 import { buildRiver, riverPines } from './river.js'
-import { landscape } from './highlands.js'
+import { landscape, terrainTiles } from './highlands.js'
 import { addSway } from './sway.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { startGame } from './game.js'
+import { cellKey, PRESETS, startPreset, detectDevice } from './graphics.js'
 // Harbor Point. Positions and measurements are in metres.
 const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(32, 1, 0.16, 3000),
@@ -14,9 +15,13 @@ const scene = new T.Scene(),
   PI = Math.PI,
   tau = 2 * PI
 const $ = (s) => document.querySelector(s)
-let renderer
+let renderer,
+  startCfg = PRESETS.high
 try {
-  renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+  // v14: phones start without multisampling (it can't be switched once the page has loaded).
+  window.__harborDevice = detectDevice()
+  startCfg = PRESETS[startPreset(window.__harborDevice).preset]
+  renderer = new T.WebGLRenderer({ antialias: startCfg.antialias, powerPreference: 'high-performance' })
 } catch (e) {
   $('#msg').textContent = 'This scene requires WebGL 2. Enable hardware acceleration in your browser.'
   throw e
@@ -226,9 +231,16 @@ function p(x, y, z) {
   return new V(ox + x * cs + z * sn, y, oz - x * sn + z * cs)
 }
 const Y = new V(0, 1, 0)
+// v14: everything is bucketed by 160 m world cell (graphics.js), and small parts go into their own
+// 'detail' buckets that stop drawing sooner than buildings.
+const streamCells = []
 function inst(g, pos, q, w, h, d, c) {
-  if (!instances.has(g)) instances.set(g, [])
-  instances.get(g).push([new T.Matrix4().compose(pos, q, new V(w, h, d)), col(c)])
+  const size = g === unit ? Math.max(w, h, d) : Math.max(w, h, d) * 2
+  const key = cellKey(pos.x, pos.z) + (size < 2.2 ? 'd' : 'b')
+  if (!instances.has(g)) instances.set(g, new Map())
+  const map = instances.get(g)
+  if (!map.has(key)) map.set(key, [])
+  map.get(key).push([new T.Matrix4().compose(pos, q, new V(w, h, d)), col(c)])
 }
 function B(x, y, z, w, h, d, c, a = 0) {
   inst(unit, p(x, y, z), new T.Quaternion().setFromAxisAngle(Y, angle + a), w, h, d, c)
@@ -245,10 +257,19 @@ function line(a, b, r, c, g = pole) {
   inst(g, A.addScaledVector(D, 0.5), new T.Quaternion().setFromUnitVectors(Y, D.normalize()), r, len, r, c)
 }
 function face(pts, c, m = plain, u = 1, v = 1) {
-  if (!chunks.has(m)) chunks.set(m, { pos: [], uv: [], color: [] })
-  const data = chunks.get(m),
+  const verts = pts.map((a) => p(...a))
+  let cx = 0,
+    cz = 0
+  for (const A of verts) {
+    cx += A.x / verts.length
+    cz += A.z / verts.length
+  }
+  if (!chunks.has(m)) chunks.set(m, new Map())
+  const cells = chunks.get(m),
+    key = cellKey(cx, cz)
+  if (!cells.has(key)) cells.set(key, { pos: [], uv: [], color: [] })
+  const data = cells.get(key),
     tint = col(c),
-    verts = pts.map((a) => p(...a)),
     uv = [
       [0, 0],
       [u, 0],
@@ -261,9 +282,10 @@ function face(pts, c, m = plain, u = 1, v = 1) {
     data.uv.push(...uv[i])
     data.color.push(tint.r, tint.g, tint.b)
   }
+  return data
 }
 function ground(x, z, w, d, y, c, m = plain, s = 10) {
-  face(
+  return face(
     [
       [x - w / 2, y, z + d / 2],
       [x + w / 2, y, z + d / 2],
@@ -277,29 +299,33 @@ function ground(x, z, w, d, y, c, m = plain, s = 10) {
   )
 }
 function finish() {
-  for (let [g, arr] of instances) {
-    const mesh = new T.InstancedMesh(g, solid, arr.length)
-    arr.forEach(([a, c], i) => {
-      mesh.setMatrixAt(i, a)
-      mesh.setColorAt(i, c)
-    })
-    mesh.castShadow = mesh.receiveShadow = true
-    scene.add(mesh)
-  }
-  for (let [m, data] of chunks) {
-    const g = new T.BufferGeometry()
-    for (let [k, n, a] of [
-      ['position', 3, data.pos],
-      ['uv', 2, data.uv],
-      ['color', 3, data.color],
-    ])
-      g.setAttribute(k, new T.Float32BufferAttribute(a, n))
-    g.computeVertexNormals()
-    const mesh = new T.Mesh(g, m)
-    mesh.castShadow = ![grass, sand, road, shade].includes(m)
-    mesh.receiveShadow = true
-    scene.add(mesh)
-  }
+  for (let [g, map] of instances)
+    for (let [key, arr] of map) {
+      const mesh = new T.InstancedMesh(g, solid, arr.length)
+      arr.forEach(([a, c], i) => {
+        mesh.setMatrixAt(i, a)
+        mesh.setColorAt(i, c)
+      })
+      mesh.castShadow = mesh.receiveShadow = true
+      scene.add(mesh)
+      streamCells.push([mesh, key.endsWith('d') ? 'detail' : 'big'])
+    }
+  for (let [m, cells] of chunks)
+    for (let data of cells.values()) {
+      const g = new T.BufferGeometry()
+      for (let [k, n, a] of [
+        ['position', 3, data.pos],
+        ['uv', 2, data.uv],
+        ['color', 3, data.color],
+      ])
+        g.setAttribute(k, new T.Float32BufferAttribute(a, n))
+      g.computeVertexNormals()
+      const mesh = new T.Mesh(g, m)
+      mesh.castShadow = ![grass, sand, road, shade].includes(m)
+      mesh.receiveShadow = true
+      scene.add(mesh)
+      streamCells.push([mesh, m === shade ? 'detail' : 'big'])
+    }
   instances.clear()
   chunks.clear()
 }
@@ -315,8 +341,7 @@ const shade = mat(
   { transparent: true, depthWrite: false, opacity: 0.72 },
 )
 function ao(x, z, w, d, y = 0.221) {
-  ground(x, z, w, d, y, 0xffffff, shade, 1)
-  let u = chunks.get(shade).uv
+  let u = ground(x, z, w, d, y, 0xffffff, shade, 1).uv
   u.splice(-12, 12, 0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1)
 }
 // Shoreline and the broad, shallow belt of sand.
@@ -481,14 +506,23 @@ function forest() {
       ['color', tint, 3],
     ])
       g.setAttribute(n, new T.Float32BufferAttribute(arr, m))
-    let group = trees.filter((_, i) => i % 5 === k),
-      mesh = new T.InstancedMesh(g, leafMat, group.length)
-    group.forEach(([pos, h, c], i) => {
-      mesh.setMatrixAt(i, new T.Matrix4().makeScale(h, h, h).setPosition(pos))
-      mesh.setColorAt(i, col(c))
+    const cells = new Map()
+    trees.forEach((t, i) => {
+      if (i % 5 !== k) return
+      const key = cellKey(t[0].x, t[0].z)
+      if (!cells.has(key)) cells.set(key, [])
+      cells.get(key).push(t)
     })
-    mesh.castShadow = mesh.receiveShadow = true
-    scene.add(mesh)
+    for (const group of cells.values()) {
+      const mesh = new T.InstancedMesh(g, leafMat, group.length)
+      group.forEach(([pos, h, c], i) => {
+        mesh.setMatrixAt(i, new T.Matrix4().makeScale(h, h, h).setPosition(pos))
+        mesh.setColorAt(i, col(c))
+      })
+      mesh.castShadow = mesh.receiveShadow = true
+      scene.add(mesh)
+      streamCells.push([mesh, 'big'])
+    }
   }
 }
 function bush(x, z, r = 0.78) {
@@ -1281,14 +1315,16 @@ const views = [
   ],
 ]
 // Re-render the fixed sun shadows once. Lower the sample count on smaller GPUs.
-if (innerWidth < 900 || renderer.capabilities.maxTextureSize < 4096) {
-  sun.shadow.mapSize.set(2048, 2048)
-}
+sun.shadow.mapSize.set(startCfg.shadowSize, startCfg.shadowSize)
+if (renderer.capabilities.maxTextureSize < startCfg.shadowSize) sun.shadow.mapSize.set(2048, 2048)
+sun.castShadow = startCfg.shadows
 const wheelMats = [
   ivory,
   ...new Set(cabins.flatMap((c) => c.children.filter((o) => o.material).map((o) => o.material))),
 ]
 startGame({
+  streamCells,
+  terrainTiles,
   scene,
   cam,
   renderer,

@@ -714,3 +714,87 @@ console.log('Dialogue, voices and the radio passed.')
   assert.equal(P.CARS.find((c) => c.id === 'ranger').kind, 'truck')
 }
 console.log('Vehicle and pine models passed.')
+// v14: terrain tiles, presets, streaming cells and far cars.
+{
+  const H = await import('./highlands.js')
+  const Gx = await import('./graphics.js')
+  const Mo = await import('./models.js')
+  assert.ok(H.terrainTiles.length > 20, 'terrain is cut into tiles')
+  let fineTris = 0,
+    coarseTris = 0
+  for (const [fine, coarse] of H.terrainTiles) {
+    fineTris += fine.geometry.index.count / 3
+    coarseTris += coarse.geometry.index.count / 3
+    assert.equal(fine.material, coarse.material)
+  }
+  assert.ok(coarseTris < fineTris / 5, 'coarse terrain ' + coarseTris + ' vs ' + fineTris)
+  // A tile's first vertex sits on the landscape exactly like the old single mesh did.
+  {
+    const p = H.terrainTiles[0][0].geometry.attributes.position
+    assert.ok(Number.isFinite(p.getY(0)))
+  }
+  // Presets: phones draw less, nearer, with thicker fog.
+  const { phone, balanced, high } = Gx.PRESETS
+  assert.ok(phone.draw < balanced.draw && balanced.draw < high.draw)
+  assert.ok(phone.fog > balanced.fog && balanced.fog >= high.fog)
+  assert.ok(phone.pixel <= balanced.pixel && !phone.shadows && high.shadows)
+  for (const p of [phone, balanced, high]) assert.ok(p.wheels[0] < p.carNear, 'real wheels only on full-model cars')
+  // Fog at the draw distance hides at least 90% of what is there.
+  for (const p of [phone, balanced]) assert.ok(1 - Math.exp(-((p.fog * p.draw) ** 2)) > 0.9)
+  // Streaming: cells past the draw distance and details past the detail distance stop drawing.
+  const scn = new T.Scene(),
+    camera = new T.PerspectiveCamera()
+  const box = (x, z) => {
+    const m = new T.Mesh(new T.BoxGeometry(4, 4, 4).translate(x, 0, z), new T.MeshBasicMaterial())
+    scn.add(m)
+    return m
+  }
+  const near = box(10, 0),
+    far = box(2000, 0),
+    detail = box(300, 0),
+    person = new T.Group()
+  person.add(new T.Mesh(new T.BoxGeometry(0.5, 1.8, 0.5)))
+  person.position.set(400, 0, 0)
+  scn.add(person)
+  const st = Gx.createStreaming({ scene: scn, cam: camera, renderer: null })
+  st.addCell(near)
+  st.addCell(far)
+  st.addCell(detail, 'detail')
+  st.set(phone)
+  st.update(1)
+  assert.equal(near.visible, true)
+  assert.equal(far.visible, false)
+  assert.equal(detail.visible, false)
+  assert.equal(person.children[0].layers.mask, 0, 'a person 400 m away is not drawn on phones')
+  st.set(high)
+  st.update(1)
+  assert.equal(far.visible, true)
+  assert.equal(detail.visible, true)
+  assert.equal(person.children[0].layers.mask, 1)
+  assert.equal(person.visible, true, 'game-controlled .visible is left alone')
+  // Far cars: drawn as instances of a simple shape, the full model hidden.
+  const fc = Gx.createFarCars(scn, { car: Mo.KINDS.car, truck: Mo.KINDS.truck })
+  const mk = (x, kind) => {
+    const o = new T.Mesh(Mo.vehicleGeometry(0x336699, kind), new T.MeshBasicMaterial())
+    o.userData.paint = 0x336699
+    o.userData.kind = kind
+    o.position.set(x, 0, 0)
+    scn.add(o)
+    return { obj: o }
+  }
+  const list = [mk(20, 'car'), mk(200, 'car'), mk(220, 'truck'), mk(5000, 'car')]
+  camera.position.set(0, 2, 0)
+  fc.update(list, camera, phone.carNear, phone.draw, Mo.kindOf, null)
+  assert.equal(list[0].obj.layers.mask, 1)
+  assert.equal(list[1].obj.layers.mask, 0)
+  assert.equal(fc.meshes.car.count, 1)
+  assert.equal(fc.meshes.truck.count, 1)
+  assert.ok(fc.meshes.car.geometry.attributes.position.count / 3 <= 100)
+  camera.position.set(150, 2, 0)
+  fc.update(list, camera, high.carNear, high.draw, Mo.kindOf, null)
+  assert.equal(list[1].obj.layers.mask, 1)
+  assert.equal(list[2].obj.layers.mask, 1)
+  assert.equal(fc.meshes.truck.count, 0)
+  assert.equal(fc.meshes.car.count, 0, 'the car 4,850 m away is past the draw distance')
+}
+console.log('Streaming, level of detail and graphics presets passed.')

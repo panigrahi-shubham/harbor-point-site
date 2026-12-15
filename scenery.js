@@ -79,6 +79,9 @@ export const pineMaterial = new T.MeshLambertMaterial({ vertexColors: true })
 addSway(pineMaterial, 0.022)
 // Pines go into one instanced mesh per model per 160 m cell, so the camera only draws
 // the parts of the forest in view. items: [matrix, colour, model 0|1]
+// v14: each cell has a model mesh and a cone mesh, and every pine is put in one or the other by
+// its own distance from the camera (re-sorted a few times a second), so close pines are models
+// and the rest of the cell stays cheap without extra draw calls.
 const CELL = 160
 function plantChunks(scene, items, out) {
   const cells = new Map()
@@ -98,23 +101,83 @@ function plantChunks(scene, items, out) {
       })
       mesh.computeBoundingSphere()
       mesh.castShadow = false
+      mesh.userData.streamed = true
       scene.add(mesh)
       out?.push(mesh)
       return mesh
     })
     pair[1].visible = false
-    pineCells.push({ near: pair[0], far: pair[1], at: pair[0].boundingSphere.center, r: pair[0].boundingSphere.radius })
+    pineCells.push({ near: pair[0], far: pair[1], at: pair[0].boundingSphere.center, r: pair[0].boundingSphere.radius, list, state: 'near' })
     meshes.push(pair[0])
   }
   return meshes
 }
-// Swap each cell between the model pines and the cheap ones by distance from the camera.
 const pineCells = []
-export function pineDetail(camPos, near = 230) {
+// Write a cell's pines into its two meshes: models for those within `near`, cones for the rest.
+function sortCell(p, camPos, near) {
+  const n2 = near * near
+  let a = 0,
+    b = 0
+  for (const [m, c] of p.list) {
+    const e = m.elements,
+      dx = e[12] - camPos.x,
+      dz = e[14] - camPos.z
+    if (dx * dx + dz * dz < n2) {
+      p.near.setMatrixAt(a, m)
+      p.near.setColorAt(a++, c)
+    } else {
+      p.far.setMatrixAt(b, m)
+      p.far.setColorAt(b++, c)
+    }
+  }
+  for (const [mesh, n] of [
+    [p.near, a],
+    [p.far, b],
+  ]) {
+    mesh.count = n
+    mesh.visible = n > 0
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  }
+}
+function fillCell(p, which) {
+  const mesh = which === 'near' ? p.near : p.far,
+    other = which === 'near' ? p.far : p.near
+  p.list.forEach(([m, c], i) => {
+    mesh.setMatrixAt(i, m)
+    mesh.setColorAt(i, c)
+  })
+  mesh.count = p.list.length
+  mesh.instanceMatrix.needsUpdate = true
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  mesh.visible = true
+  other.visible = false
+}
+// v14: cells past the draw distance (`far`) are not drawn at all.
+let lastSort = -1e9
+const lastPos = new T.Vector3(1e9, 0, 0)
+export function pineDetail(camPos, near = 230, far = Infinity) {
+  const now = performance.now()
+  const resort = now - lastSort > 250 && camPos.distanceToSquared(lastPos) > 4
+  if (resort) {
+    lastSort = now
+    lastPos.copy(camPos)
+  }
   for (const p of pineCells) {
-    const close = camPos.distanceTo(p.at) - p.r < near
-    p.near.visible = close
-    p.far.visible = !close
+    const d = camPos.distanceTo(p.at) - p.r
+    if (d > far) {
+      p.near.visible = p.far.visible = false
+      p.state = 'off'
+    } else if (d > near) {
+      if (p.state !== 'far') fillCell(p, 'far')
+      p.state = 'far'
+    } else if (camPos.distanceTo(p.at) + p.r < near) {
+      if (p.state !== 'near') fillCell(p, 'near')
+      p.state = 'near'
+    } else if (resort || p.state !== 'mixed') {
+      sortCell(p, camPos, near)
+      p.state = 'mixed'
+    }
   }
 }
 // list: [x, y, z, height, shade 0..1]
@@ -333,6 +396,11 @@ export function buildScenery(scene, houses = HOUSES) {
   instanced(box, lambert(), posts)
 
   // Classic quality draws half the grass (the list is in random order, so it thins evenly).
-  const setDetail = (full) => (tuftMesh.count = full ? tufts.length : tufts.length >> 1)
+  // Grass tufts: 0 none (phones), 1 half, 2 all (also accepts true/false as before).
+  const setDetail = (level) => {
+    level = level === true ? 2 : level === false ? 1 : level
+    tuftMesh.count = level >= 2 ? tufts.length : level === 1 ? tufts.length >> 1 : 0
+    tuftMesh.visible = level > 0
+  }
   return { meshes, wires, setDetail, counts: { pines: pines.length, tufts: tufts.length, fence: fence.length, poles: poles.length, chevrons: boards.length } }
 }

@@ -264,7 +264,13 @@ export function createWheels({ near = 55, cap = 14 } = {}) {
       }
     }
   }
-  return { tick, paint, on, off, detailed }
+  // v14: graphics presets change how close and how many cars get real wheels.
+  function set([n, c]) {
+    near = n
+    cap = c
+    timer = 0
+  }
+  return { tick, paint, on, off, detailed, set }
 }
 
 // ---------- Pines ----------

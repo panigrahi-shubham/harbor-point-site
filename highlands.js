@@ -1,5 +1,6 @@
 // A road through a tropical valley. Positive distance runs west from the town.
 import * as T from 'three'
+import { terrainFog } from './graphics.js'
 import { basinMask } from './hollow.js'
 import { carve, setGround, pisteWeight, snowLine } from './snowpeak.js'
 import { shapeLand, wetness, clearOf, nearest as riverNear, TRAIL_T } from './river.js'
@@ -190,9 +191,91 @@ function land(scene, x0, x1, z0, z1, spacing, west) {
     uv.setXY(i, (pos.getX(i) + 0.42 * pos.getY(i)) / 36, (pos.getZ(i) + 0.68 * pos.getY(i)) / 36)
   }
   const mat = new T.MeshLambertMaterial({ vertexColors: true, map: vegetation() })
-  const mesh = new T.Mesh(geo, mat)
-  scene.add(mesh)
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.terrainFog = terrainFog
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\nuniform float terrainFog;')
+      .replace('#include <fog_fragment>', FOG)
+  }
+  // v14: the grid is cut into tiles of TILE quads. Each tile has its full mesh and a coarse one
+  // with every fourth row and column; graphics.js shows the coarse one away from the camera.
+  for (let j0 = 0; j0 < nz; j0 += TILE)
+    for (let i0 = 0; i0 < nx; i0 += TILE) {
+      const i1 = Math.min(nx, i0 + TILE),
+        j1 = Math.min(nz, j0 + TILE)
+      const fine = new T.Mesh(tileGeometry(geo, nx, i0, i1, j0, j1, 1), mat),
+        coarse = new T.Mesh(tileGeometry(geo, nx, i0, i1, j0, j1, 4), mat)
+      scene.add(fine, coarse)
+      terrainTiles.push([fine, coarse])
+    }
+  geo.dispose()
   return mat
+}
+const TILE = 32
+const FOG = `#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    float fd = fogDensity * terrainFog;
+    float fogFactor = 1.0 - exp( - fd * fd * vFogDepth * vFogDepth );
+  #else
+    float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+  #endif
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+#endif`
+export const terrainTiles = []
+// One tile of a PlaneGeometry grid (row length nx + 1), every `step`th vertex, with a skirt
+// hanging 7 m down its edges so tiles of different detail never show a crack between them.
+function tileGeometry(src, nx, i0, i1, j0, j1, step) {
+  const steps = (a, b) => {
+    const out = []
+    for (let k = a; k < b; k += step) out.push(k)
+    out.push(b)
+    return out
+  }
+  const xs = steps(i0, i1),
+    zs = steps(j0, j1)
+  const names = ['position', 'normal', 'color', 'uv'],
+    data = names.map(() => []),
+    index = []
+  const put = (v, drop = 0) => {
+    names.forEach((n, k) => {
+      const a = src.attributes[n],
+        size = a.itemSize
+      for (let c = 0; c < size; c++) data[k].push(a.array[v * size + c] - (n === 'position' && c === 1 ? drop : 0))
+    })
+    return data[0].length / 3 - 1
+  }
+  const grid = []
+  for (const j of zs) for (const i of xs) grid.push(put(j * (nx + 1) + i))
+  const w = xs.length,
+    at = (x, z) => grid[z * w + x]
+  for (let z = 0; z < zs.length - 1; z++)
+    for (let x = 0; x < w - 1; x++) {
+      const a = at(x, z),
+        b = at(x, z + 1),
+        c = at(x + 1, z + 1),
+        d = at(x + 1, z)
+      index.push(a, b, d, b, c, d)
+    }
+  // Skirts, both windings so they show from either side.
+  const edge = (list) => {
+    for (let k = 0; k < list.length - 1; k++) {
+      const p = list[k],
+        q = list[k + 1]
+      const pv = put(p.v, 7),
+        qv = put(q.v, 7)
+      index.push(p.g, q.g, qv, p.g, qv, pv, p.g, qv, q.g, p.g, pv, qv)
+    }
+  }
+  const ref = (x, z) => ({ g: at(x, z), v: zs[z] * (nx + 1) + xs[x] })
+  edge(xs.map((_, x) => ref(x, 0)))
+  edge(xs.map((_, x) => ref(x, zs.length - 1)))
+  edge(zs.map((_, z) => ref(0, z)))
+  edge(zs.map((_, z) => ref(w - 1, z)))
+  const g = new T.BufferGeometry()
+  names.forEach((n, k) => g.setAttribute(n, new T.Float32BufferAttribute(data[k], src.attributes[n].itemSize)))
+  g.setIndex(index)
+  g.computeBoundingSphere()
+  return g
 }
 export function buildHighlands(ctx) {
   const { scene, at, face, road, grass, plain, line, B, rock, tree, lamp, solids } = ctx
