@@ -1,6 +1,18 @@
-# Harbor Point v12.0 · Voices and radio
+# Harbor Point v13.0 · New cars, pickups and pines
 
-Open **Harbor-Point-v12.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+Open **Harbor-Point-v13.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+
+## v13: your models on the road and in the forests
+
+The sedan, pickup truck and pines from `build_models.py` (in `assets/`) replace the old boxy cars and cone trees.
+
+- **Every car is the new sedan.** Each one keeps its own paint: the model's Paint material is tinted per car, and the baked ambient occlusion in the vertex colours shades the rest. Glass, chrome and lamps keep their own colours and clear coat.
+- **Pickup trucks.** About one parked car in five and one in eight in traffic is the pickup. The **Pine Ranger** at Hollow Motors is now the pickup, and tactical police teams (4 stars) arrive in black pickups. Trucks are heavier (1,600 kg) and have their own physics shape, wheels and light positions.
+- **Real wheels up close.** The 14 nearest cars get the model's own wheels, which turn as the car rolls. On your car the front wheels also steer. Cars further away use one cheap shape each to keep the frame rate.
+- **New pines.** Every pine on the pass, along the river and around Pine Hollow is one of the two pine models. Distant parts of the forest draw a simpler pine and the forest is split into cells, so only what you can see is drawn.
+- Police light bars, door stripes, headlights and tail lights all sit on the new bodies.
+
+To change a model, re-run `build_models.py` in Blender, copy the `.glb` files into `assets/`, then run `node pack-assets.mjs` and `npm run build`. Old saves load as before.
 
 ## v12: dialogue, voices and a talking radio
 

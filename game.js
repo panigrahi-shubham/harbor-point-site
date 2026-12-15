@@ -42,6 +42,8 @@ import { wetRoad } from './wetroad.js'
 import { createReflections } from './reflect.js'
 import { wind } from './sway.js'
 import { createBirds } from './birds.js'
+import { KINDS, kindOf, createWheels } from './models.js'
+import { pineDetail } from './scenery.js'
 
 const PI = Math.PI
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -88,9 +90,12 @@ export function startGame(ctx) {
   // ---------- Cars ----------
   const COM = 0.5
   const cars = []
+  // Close cars get the model's real wheels, which turn as they roll and steer on the player's car.
+  const wheels = createWheels()
   function carBody(obj, kinematic) {
+    const k = KINDS[kindOf(obj)]
     const b = new C.Body({
-      mass: kinematic ? 0 : 1100,
+      mass: kinematic ? 0 : k.mass,
       type: kinematic ? C.Body.KINEMATIC : C.Body.DYNAMIC,
       material: M.body,
       angularDamping: 0.45,
@@ -102,13 +107,13 @@ export function startGame(ctx) {
       // Traffic never needs contacts with the ground or buildings; skipping them saves a lot of work.
       collisionFilterMask: kinematic ? G.PLAYER | G.CAR | G.PROP | G.RAG : ALL,
     })
-    b.addShape(new C.Box(new C.Vec3(2.12, 0.3, 0.88)), new C.Vec3(0, 0.62 - COM, 0))
-    b.addShape(new C.Box(new C.Vec3(1.02, 0.27, 0.78)), new C.Vec3(-0.2, 1.12 - COM, 0))
-    for (let x of [-1.34, 1.34])
-      for (let z of [-0.78, 0.78]) {
-        const s = new C.Sphere(0.34)
+    // Boxes and wheel spheres fitted to the model (models.js KINDS).
+    for (const [hx, hy, hz, x, y] of k.boxes) b.addShape(new C.Box(new C.Vec3(hx, hy, hz)), new C.Vec3(x, y - COM, 0))
+    for (let x of [-k.axle[0], k.axle[0]])
+      for (let z of [-k.axle[1], k.axle[1]]) {
+        const s = new C.Sphere(k.wheel - 0.02)
         s.material = M.wheel
-        b.addShape(s, new C.Vec3(x, 0.34 - COM, z))
+        b.addShape(s, new C.Vec3(x, k.wheel - 0.02 - COM, z))
       }
     b.position.set(obj.position.x, obj.position.y + 0.02 + COM, obj.position.z)
     b.quaternion.setFromAxisAngle(Yc, obj.rotation.y)
@@ -126,11 +131,14 @@ export function startGame(ctx) {
   }
   parked.forEach(addParked)
   // A few cars parked on the beach near Nico, and in some driveways.
-  const extra = (x, z, yaw, paint) => {
-    const o = new T.Mesh(ctx.vehicle(paint), ctx.carMat)
+  const extra = (x, z, yaw, paint, kind = 'car') => {
+    const o = new T.Mesh(ctx.vehicle(paint, kind), ctx.carMat)
+    o.userData.paint = paint
+    o.userData.kind = kind
     o.position.set(x, 0, z)
     o.rotation.y = yaw
     const sh = new T.Mesh(ctx.shadowPlane, ctx.carShadow)
+    if (kind === 'truck') sh.scale.set(1.2, 1, 1.12)
     sh.position.y = 0.018
     o.add(sh)
     scene.add(o)
@@ -150,7 +158,7 @@ export function startGame(ctx) {
   driveways
     .filter(() => rnd() < 0.3)
     .forEach(([p, yaw]) => {
-      const o = extra(p.x, 0, yaw + (rnd() < 0.5 ? PI : 0), ctx.paints[Math.floor(rnd() * ctx.paints.length)])
+      const o = extra(p.x, 0, yaw + (rnd() < 0.5 ? PI : 0), ctx.paints[Math.floor(rnd() * ctx.paints.length)], rnd() < 0.3 ? 'truck' : 'car')
       o.position.set(p.x, 0.19, p.z)
       addParked(o)
     })
@@ -184,7 +192,7 @@ export function startGame(ctx) {
   function toDynamic(c, state) {
     const b = c.body
     b.type = C.Body.DYNAMIC
-    b.mass = 1100
+    b.mass = KINDS[kindOf(c.obj)].mass
     b.updateMassProperties()
     b.collisionFilterGroup = G.CAR
     b.collisionFilterMask = ALL
@@ -218,9 +226,9 @@ export function startGame(ctx) {
     c.obj.material = ctx.carMat
   }
   // Cars made during play: mission cars, police and racers. They sit on the road surface.
-  function spawnCar({ x, z, yaw = 0, paint, police = false, clear = 0 }) {
+  function spawnCar({ x, z, yaw = 0, paint, police = false, clear = 0, kind = 'car' }) {
     if (clear) clearArea(x, z, clear)
-    const o = extra(x, z, yaw, paint)
+    const o = extra(x, z, yaw, paint, kind)
     o.position.y = 0.17
     if (police) liveried(o)
     const c = addParked(o)
@@ -288,7 +296,7 @@ export function startGame(ctx) {
       if (clear) clearArea(x, z, clear)
       return spawnBike({ x, z, yaw, kind: m.bike, paint, model })
     }
-    const c = spawnCar({ x, z, yaw, paint, clear })
+    const c = spawnCar({ x, z, yaw, paint, clear, kind: m?.kind || 'car' })
     fitModel(c, model)
     return c
   }
@@ -306,8 +314,13 @@ export function startGame(ctx) {
     for (const c of [...cars]) {
       const p = c.body.position
       if (Math.hypot(p.x - x, p.z - z) > r || c === J.car) continue
-      if (c.state === null) c.u += c.s * (r * 2 + 30)
-      else if (c.temp) removeCar(c)
+      if (c.state === null) {
+        // Move the body now too, so a car spawned here this frame never overlaps it.
+        c.u += c.s * (r * 2 + 30)
+        const [px, pz, yaw] = pose(c, c.u)
+        c.body.position.set(px, 0.15 + COM, pz)
+        c.body.quaternion.setFromAxisAngle(Yc, yaw)
+      } else if (c.temp) removeCar(c)
     }
   }
 
@@ -1237,7 +1250,7 @@ export function startGame(ctx) {
       wanted.clear()
       const paint = ctx.paints[Math.floor(Math.random() * ctx.paints.length)]
       if (!c.obj.userData.bar && !c.bike) {
-        c.obj.geometry = ctx.vehicle(paint)
+        wheels.paint(c, paint)
         c.paint = paint
       }
     }
@@ -2652,6 +2665,7 @@ export function startGame(ctx) {
       phys,
     )
     c.vf = r.vf
+    c.steerAx = ax
     if (frozen) {
       c.body.velocity.x = c.body.velocity.z = 0
       c.body.angularVelocity.y = 0
@@ -2856,6 +2870,13 @@ export function startGame(ctx) {
     ctx.river?.update(paused ? 0 : dt, { tint: ctx.water.material.uniforms.uTint.value, lights, camPos: cam.position })
     radio.tick(mode === 'play' && !paused && !J.down && !!J.car && !J.car.bike && inside?.id !== 'club')
     talkTick(dt)
+    pineDetail(cam.position)
+    if (!inside)
+      wheels.tick(cars, cam, paused ? 0 : dt, (c) => {
+        if (c !== J.car) return 0
+        c.wheelSteer = (c.wheelSteer || 0) + ((c.steerAx || 0) * 0.45 - (c.wheelSteer || 0)) * Math.min(1, dt * 10)
+        return c.wheelSteer
+      })
     if (inside?.tick) inside.tick(paused ? 0 : dt)
     {
       // Lowtide: loud inside, a thump through the wall outside while it is open.
@@ -2966,11 +2987,12 @@ export function startGame(ctx) {
               c.state === 'racer' ||
               (c.state === 'wreck' && clock - c.since < 6))
         o.updateMatrixWorld()
+        const kd = KINDS[kindOf(o)]
         for (let s of [-1, 1]) {
           if (on) {
-            tmpV.set(2.2, 0.63, s * 0.6).applyMatrix4(o.matrixWorld)
+            tmpV.set(kd.head[0], kd.head[1], s * kd.head[2]).applyMatrix4(o.matrixWorld)
             hp.setXYZ(i, tmpV.x, tmpV.y, tmpV.z)
-            tmpV.set(-2.2, 0.66, s * 0.6).applyMatrix4(o.matrixWorld)
+            tmpV.set(kd.tail[0], kd.tail[1], s * kd.tail[2]).applyMatrix4(o.matrixWorld)
             tp.setXYZ(i, tmpV.x, tmpV.y, tmpV.z)
           } else {
             hp.setXYZ(i, 0, -50, 0)

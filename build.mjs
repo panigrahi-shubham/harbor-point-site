@@ -9,7 +9,7 @@ const result = await build({
   target: 'es2020',
 })
 fs.writeFileSync(
-  'Harbor-Point-v12.html',
+  'Harbor-Point-v13.html',
   fs
     .readFileSync('shell.html', 'utf8')
     .replace(

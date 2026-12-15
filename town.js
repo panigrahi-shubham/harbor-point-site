@@ -1159,110 +1159,13 @@ function boardwalk() {
 }
 boardwalk()
 // Vehicles in two continuous lanes, with parked cars on the inland streets.
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { vehicleGeometry } from './models.js'
 const paints = [
   0xe5e8e8, 0xbcc3c6, 0x25303c, 0x973e30, 0x598296, 0x34373d, 0xf8b719, 0x47545f, 0xe8decc, 0x273543, 0x2e627f,
 ]
-const carGeo = new Map()
-function vehicle(c) {
-  if (carGeo.has(c)) return carGeo.get(c)
-  const parts = []
-  // shine: how glossy the clear coat is on each part (paint and glass 1, rubber and trim low).
-  const SHINE = new Map([
-    [0x292c2e, 0.15],
-    [0x181b1f, 0],
-    [0x979995, 0.7],
-    [0x172329, 0.2],
-    [0x1d2124, 0.1],
-  ])
-  function shine(g, c) {
-    const k = SHINE.has(c) ? SHINE.get(c) : 1
-    g.setAttribute('shine', new T.Float32BufferAttribute(new Array(g.attributes.position.count).fill(k), 1))
-  }
-  function detail(x, y, z, w, h, d, c) {
-    let g = unit.clone().scale(w, h, d).translate(x, y, z)
-    const a = []
-    for (let j = 0; j < 24; j++) a.push(...col(c).toArray())
-    g.setAttribute('color', new T.Float32BufferAttribute(a, 3))
-    shine(g, c)
-    parts.push(g)
-  }
-  detail(0, 0.49, 0, 4.28, 0.41, 1.82, c)
-  detail(0, 0.74, 0, 4.08, 0.2, 1.78, c)
-  detail(0, 0.28, 0, 4.32, 0.13, 1.76, 0x292c2e)
-  for (let s of [-1, 1]) {
-    const w = unit
-      .clone()
-      .scale(0.79, 0.09, 1.54)
-      .rotateZ(-s * 0.81)
-      .translate(-0.17 + s * 1.26, 1.101, 0)
-    const colors = []
-    for (let i = 0; i < 24; i++) colors.push(...col(0x34495a).toArray())
-    w.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-    shine(w, 0x34495a)
-    parts.push(w)
-  }
-  detail(-0.2, 1.09, 0, 2.02, 0.55, 1.57, 0x233440)
-  detail(-0.2, 1.39, 0, 2.06, 0.11, 1.6, c)
-  for (let s of [-1, 1]) {
-    detail(-0.21, 1.1, s * 0.825, 0.13, 0.61, 0.055, c)
-    detail(2.13, 0.63, s * 0.6, 0.08, 0.19, 0.42, 0xfff4d3)
-    detail(-2.14, 0.64, s * 0.6, 0.07, 0.2, 0.44, 0xb53426)
-    for (let k of [-1, 1]) {
-      for (let [r, z, c] of [
-        [0.337, 0.84, 0x181b1f],
-        [0.181, 0.963, 0x979995],
-      ]) {
-        const g = new T.CylinderGeometry(r, r, r > 0.2 ? 0.23 : 0.026, 9)
-          .rotateX(PI / 2)
-          .translate(k * 1.34, 0.35, s * z)
-        const colors = []
-        for (let n = 0; n < g.attributes.position.count; n++) colors.push(...col(c).toArray())
-        g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-        shine(g, c)
-        parts.push(g)
-      }
-    }
-  }
-  // v7 body details for every car: bumpers, grille, plates, mirrors, door seams and sills.
-  {
-    const trim = 0x1d2124
-    detail(2.18, 0.42, 0, 0.12, 0.22, 1.86, trim)
-    detail(-2.18, 0.42, 0, 0.12, 0.22, 1.86, trim)
-    detail(2.2, 0.58, 0, 0.04, 0.12, 0.62, 0x2b2f33)
-    detail(2.25, 0.42, 0, 0.02, 0.13, 0.48, 0xe9e6dc)
-    detail(-2.25, 0.42, 0, 0.02, 0.13, 0.48, 0xe9e6dc)
-    for (let s of [-1, 1]) {
-      detail(0.62, 1.0, s * 0.98, 0.16, 0.1, 0.16, c)
-      detail(0.38, 0.62, s * 0.912, 0.02, 0.44, 0.012, 0x1d2124)
-      detail(-0.78, 0.62, s * 0.912, 0.02, 0.44, 0.012, 0x1d2124)
-      detail(0, 0.31, s * 0.9, 2.1, 0.08, 0.06, trim)
-      detail(1.34, 0.72, s * 0.9, 0.9, 0.05, 0.05, trim)
-      detail(-1.34, 0.72, s * 0.9, 0.9, 0.05, 0.05, trim)
-    }
-  }
-  if (c === 0xf1a332) {
-    const ink = 0x172329
-    for (let s of [-1, 1]) {
-      detail(-0.2, 1.449, s * 0.145, 2.063, 0.011, 0.185, ink)
-      detail(-1.87, 0.848, s * 0.145, 0.35, 0.014, 0.185, ink)
-      detail(1.69, 0.848, s * 0.145, 0.71, 0.014, 0.185, ink)
-      detail(-1.927, 0.972, s * 0.53, 0.085, 0.244, 0.07, ink)
-      detail(0.74, 1, s * 0.924, 0.278, 0.139, 0.242, c)
-      detail(-2.17, 0.596, s * 0.62, 0.05, 0.227, 0.51, ink)
-      detail(-2.203, 0.609, s * 0.62, 0.036, 0.12, 0.434, 0xf92d1c)
-      detail(-2.22, 0.609, s * 0.62, 0.022, 0.135, 0.032, ink)
-      detail(-2.189, 0.236, s * 0.598, 0.1, 0.135, 0.206, 0x939f9f)
-      detail(-2.25, 0.236, s * 0.598, 0.06, 0.091, 0.159, ink)
-    }
-    detail(-2.161, 0.478, 0, 0.067, 0.368, 1.74, ink)
-    detail(-2.205, 0.47, 0, 0.046, 0.179, 0.509, 0xffecc2)
-    detail(-1.955, 1.106, 0, 0.215, 0.057, 1.92, ink)
-    detail(-1.24, 1.355, 0, 0.115, 0.034, 0.43, 0xf63622)
-  }
-  const g = mergeGeometries(parts)
-  carGeo.set(c, g)
-  return g
+// v13: every vehicle is one of the user's Blender models (models.js); paint tints the body.
+function vehicle(c, kind = 'car') {
+  return vehicleGeometry(c, kind)
 }
 const carShadow = new T.MeshBasicMaterial({
     map: shade.map,
@@ -1295,8 +1198,11 @@ carMat.onBeforeCompile = (shader) => {
 }
 carMat.customProgramCacheKey = () => 'car-shine'
 function car(x, z, a, lane = null) {
+  // About one in seven is the pickup truck.
   const paint = pick(paints),
-    obj = new T.Mesh(vehicle(paint), carMat)
+    kind = rand() < (lane ? 0.12 : 0.2) ? 'truck' : 'car',
+    obj = new T.Mesh(vehicle(paint, kind), carMat)
+  obj.userData.kind = kind
   obj.position.set(x, 0.16, z)
   obj.rotation.y = a
   obj.receiveShadow = true

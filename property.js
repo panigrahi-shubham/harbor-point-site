@@ -18,7 +18,7 @@ export const BUSINESSES = [
 export const CARS = [
   { id: 'coupe', name: 'Hollow Coupe', price: 1200, paint: 0x355f8a, armor: 0, power: 1 },
   { id: 'estate', name: 'Ridge Estate', price: 1800, paint: 0x598296, armor: 0.15, power: 1 },
-  { id: 'ranger', name: 'Pine Ranger', price: 3500, paint: 0x3d5a3a, armor: 0.4, power: 1 },
+  { id: 'ranger', name: 'Pine Ranger', price: 3500, paint: 0x3d5a3a, armor: 0.4, power: 1, kind: 'truck' },
   { id: 'sport', name: 'Summit Sport', price: 6500, paint: 0xd23a2f, armor: 0.1, power: 1.25 },
   // Two-wheelers park in a garage space like a car.
   { id: 'trail', name: 'Trail Bike', price: 900, paint: 0x2c6fb7, armor: 0, power: 1.12, bike: 'moto' },

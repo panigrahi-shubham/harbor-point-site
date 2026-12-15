@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { gate, bend, width, length, landscape, seed } from './highlands.js'
 import { addSway } from './sway.js'
 import { clearOf } from './river.js'
+import { pineGeometries } from './models.js'
 
 const { PI, abs, atan, sign, max } = Math
 const tangent = (t) => (bend(t + 0.5) - bend(t - 0.5)) // dz per metre of t
@@ -40,37 +41,94 @@ const HOUSES = Array.from({ length: 14 }, (_, i) => {
   return [gate(t), bend(t) + (i % 2 ? 1 : -1) * (30 + seed(i, 20) * 31)]
 })
 
-// A pine: a trunk and three stacked cones, merged into one shape, 1 m tall.
-let pineCache = null
-function pineShape() {
-  if (!pineCache)
-    pineCache = mergeGeometries([
-      painted(new T.CylinderGeometry(0.012, 0.02, 0.3, 5).translate(0, 0.15, 0), 0x4a3a2c),
-      painted(new T.ConeGeometry(0.2, 0.42, 7).translate(0, 0.36, 0), 0x2f5232),
-      painted(new T.ConeGeometry(0.16, 0.36, 7).translate(0, 0.6, 0), 0x335a35),
-      painted(new T.ConeGeometry(0.11, 0.3, 7).translate(0, 0.84, 0), 0x3a6339),
+// v13: the pines are the user's Blender models (Pine_A and Pine_B), 1 m tall here.
+function pineShape(i = 0) {
+  const list = pineGeometries()
+  return list[i % list.length]
+}
+// Far away a pine is a trunk and three cones of about the same size and colour (cheap to draw).
+const farCache = []
+function farPine(i = 0) {
+  if (!farCache[i]) {
+    const g = pineShape(i)
+    g.computeBoundingBox()
+    const r = Math.max(g.boundingBox.max.x, g.boundingBox.max.z, -g.boundingBox.min.x, -g.boundingBox.min.z) * 0.9
+    const c = g.attributes.color.array,
+      avg = [0, 0, 0]
+    for (let k = 0; k < c.length; k++) avg[k % 3] += c[k] / (c.length / 3)
+    const leaf = (f) => new T.Color().setRGB(avg[0] * f, avg[1] * f, avg[2] * f).getHex(T.LinearSRGBColorSpace)
+    const tint = (geo, hex) => {
+      const col = new T.Color().setHex(hex, T.LinearSRGBColorSpace)
+      const n = geo.attributes.position.count,
+        a = new Float32Array(n * 3)
+      for (let k = 0; k < n; k++) a.set([col.r, col.g, col.b], k * 3)
+      geo.setAttribute('color', new T.BufferAttribute(a, 3))
+      geo.deleteAttribute('uv')
+      return geo
+    }
+    farCache[i] = mergeGeometries([
+      tint(new T.CylinderGeometry(0.012, 0.02, 0.3, 5).translate(0, 0.15, 0), new T.Color(0x4a3a2c).getHex(T.LinearSRGBColorSpace)),
+      tint(new T.ConeGeometry(r, 0.5, 7).translate(0, 0.38, 0), leaf(1.05)),
+      tint(new T.ConeGeometry(r * 0.78, 0.42, 7).translate(0, 0.62, 0), leaf(1.15)),
+      tint(new T.ConeGeometry(r * 0.52, 0.34, 7).translate(0, 0.84, 0), leaf(1.3)),
     ])
-  return pineCache
+  }
+  return farCache[i]
 }
 export const pineMaterial = new T.MeshLambertMaterial({ vertexColors: true })
 addSway(pineMaterial, 0.022)
+// Pines go into one instanced mesh per model per 160 m cell, so the camera only draws
+// the parts of the forest in view. items: [matrix, colour, model 0|1]
+const CELL = 160
+function plantChunks(scene, items, out) {
+  const cells = new Map()
+  for (const it of items) {
+    const e = it[0].elements,
+      key = Math.floor(e[12] / CELL) + ',' + Math.floor(e[14] / CELL) + ',' + it[2]
+    if (!cells.has(key)) cells.set(key, [])
+    cells.get(key).push(it)
+  }
+  const meshes = []
+  for (const list of cells.values()) {
+    const pair = [pineShape(list[0][2]), farPine(list[0][2])].map((geo) => {
+      const mesh = new T.InstancedMesh(geo, pineMaterial, list.length)
+      list.forEach(([m, c], i) => {
+        mesh.setMatrixAt(i, m)
+        mesh.setColorAt(i, c)
+      })
+      mesh.computeBoundingSphere()
+      mesh.castShadow = false
+      scene.add(mesh)
+      out?.push(mesh)
+      return mesh
+    })
+    pair[1].visible = false
+    pineCells.push({ near: pair[0], far: pair[1], at: pair[0].boundingSphere.center, r: pair[0].boundingSphere.radius })
+    meshes.push(pair[0])
+  }
+  return meshes
+}
+// Swap each cell between the model pines and the cheap ones by distance from the camera.
+const pineCells = []
+export function pineDetail(camPos, near = 230) {
+  for (const p of pineCells) {
+    const close = camPos.distanceTo(p.at) - p.r < near
+    p.near.visible = close
+    p.far.visible = !close
+  }
+}
 // list: [x, y, z, height, shade 0..1]
 export function plantPines(scene, list) {
-  const mesh = new T.InstancedMesh(pineShape(), pineMaterial, list.length)
-  const m = new T.Matrix4(),
-    q = new T.Quaternion(),
-    up = new T.Vector3(0, 1, 0),
-    c = new T.Color()
-  list.forEach(([x, y, z, h, k], i) => {
-    const w = h * (0.82 + k * 0.3)
-    m.compose(new T.Vector3(x, y - 0.5, z), q.setFromAxisAngle(up, k * 40), new T.Vector3(w, h, w))
-    mesh.setMatrixAt(i, m)
-    const v = 0.72 + k * 0.45
-    mesh.setColorAt(i, c.setRGB(v, v, v))
-  })
-  mesh.computeBoundingSphere()
-  scene.add(mesh)
-  return mesh
+  const up = new T.Vector3(0, 1, 0)
+  return plantChunks(
+    scene,
+    list.map(([x, y, z, h, k], i) => {
+      const w = h * (0.82 + k * 0.3),
+        v = 0.72 + k * 0.45
+      const m = new T.Matrix4().compose(new T.Vector3(x, y - 0.5, z), new T.Quaternion().setFromAxisAngle(up, k * 40), new T.Vector3(w, h, w))
+      return [m, new T.Color(v, v, v), i % 2]
+    }),
+  )[0]
 }
 
 export function buildScenery(scene, houses = HOUSES) {
@@ -98,7 +156,6 @@ export function buildScenery(scene, houses = HOUSES) {
   }
 
   // ---- Pines: a trunk and three stacked cones, merged into one shape, 1 m tall. ----
-  const pineGeo = pineShape()
   const pines = []
   for (let i = 0; i < 2600 && pines.length < 1100; i++) {
     const t = 45 + seed(i, 3301) * (length - 40),
@@ -119,8 +176,7 @@ export function buildScenery(scene, houses = HOUSES) {
     const k = 0.72 + seed(i, 3308) * 0.45
     pines.push([m4.clone(), col.setRGB(k, k * (0.96 + seed(i, 3309) * 0.1), k).clone()])
   }
-  const pineMesh = instanced(pineGeo, pineMaterial, pines)
-  pineMesh.castShadow = false
+  plantChunks(scene, pines.map(([m, c], i) => [m, c, i % 2]), meshes)
 
   // ---- Grass tufts: crossed cards with blades painted on, on both verges. ----
   const bladeTex = canvasTex(128, 128, (g, w, h) => {

@@ -4,23 +4,27 @@ import * as T from 'three'
 import { createPilot, steerTo, nextOnRoute, routeSpeed, laneTarget, avoid } from './pilot.js'
 import { UNITS, TACTICAL } from './wanted.js'
 import { G } from './physics.js'
+import { KINDS, kindOf } from './models.js'
 
 export const POLICE_PAINT = 0xf2f4f6,
   TACTICAL_PAINT = 0x232a33
 const barGeo = new T.BoxGeometry(0.34, 0.12, 0.62),
-  stripeGeo = new T.BoxGeometry(2.3, 0.2, 1.84),
+  stripeGeo = new T.BoxGeometry(1, 1, 1),
   red = new T.MeshBasicMaterial({ color: 0xff2a2a }),
   blue = new T.MeshBasicMaterial({ color: 0x2a5bff }),
   ink = new T.MeshLambertMaterial({ color: 0x14284a })
 
-// Add a light bar and a dark door stripe to a car mesh.
+// Add a light bar and a dark door stripe to a car mesh, sized to its model.
 export function liveried(obj) {
+  const k = KINDS[kindOf(obj)],
+    [w, h, d, x, y] = k.stripe
   const stripe = new T.Mesh(stripeGeo, ink)
-  stripe.position.set(0.1, 0.62, 0)
+  stripe.scale.set(w, h, d)
+  stripe.position.set(x, y, 0)
   const a = new T.Mesh(barGeo, red),
     b = new T.Mesh(barGeo, blue)
-  a.position.set(-0.2, 1.5, -0.33)
-  b.position.set(-0.2, 1.5, 0.33)
+  a.position.set(k.barX, k.roof, -0.33)
+  b.position.set(k.barX, k.roof, 0.33)
   obj.add(stripe, a, b)
   obj.userData.bar = [a, b]
 }
@@ -54,7 +58,8 @@ export function createPolice({ roads, spawnCar, removeCar, drive, phys, cam, car
     const ahead = route[1] || goal
     const yaw = Math.atan2(-(ahead.z - n.z), ahead.x - n.x)
     const tactical = stars >= TACTICAL && units.filter((u) => u.c.tactical).length < 2
-    const c = spawnCar({ x: n.x, z: n.z, yaw, paint: tactical ? TACTICAL_PAINT : POLICE_PAINT, police: true, clear: 8 })
+    // Tactical teams roll up in pickups.
+    const c = spawnCar({ x: n.x, z: n.z, yaw, paint: tactical ? TACTICAL_PAINT : POLICE_PAINT, police: true, clear: 8, kind: tactical ? 'truck' : 'car' })
     if (!c) return null
     c.state = 'police'
     c.armor = tactical ? 0.3 : 0.5

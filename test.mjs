@@ -648,3 +648,69 @@ console.log('River, lake, world map and nightlife passed.')
   assert.equal(t.cycleMode(), 'babble')
 }
 console.log('Dialogue, voices and the radio passed.')
+
+// v13: the user's Blender models load without a browser and fit the physics the game uses.
+{
+  const Mo = await import('./models.js')
+  for (const kind of ['car', 'truck']) {
+    const g = Mo.vehicleGeometry(0x973e30, kind)
+    for (const a of ['position', 'normal', 'color', 'shine']) assert.ok(g.attributes[a], kind + ' ' + a)
+    g.computeBoundingBox()
+    const b = g.boundingBox,
+      k = Mo.KINDS[kind]
+    // Facing +x, longer than wide, wheels on the ground.
+    assert.ok(b.max.x - b.min.x > b.max.z - b.min.z + 2, kind + ' faces +x')
+    assert.ok(Math.abs(b.min.y) < 0.05, kind + ' rests on y 0: ' + b.min.y)
+    // The physics boxes sit inside the drawn body.
+    for (const [hx, , hz, x] of k.boxes) {
+      assert.ok(x + hx <= b.max.x + 0.05 && x - hx >= b.min.x - 0.05, kind + ' box length')
+      assert.ok(hz <= b.max.z + 0.05, kind + ' box width')
+    }
+    const w = Mo.wheelParts(kind)
+    assert.equal(w.length, 4)
+    for (const p of w) {
+      assert.ok(Math.abs(Math.abs(p.at.x) - k.axle[0]) < 0.06, kind + ' axle ' + p.at.x)
+      assert.ok(Math.abs(Math.abs(p.at.z) - (kind === 'car' ? 0.84 : 0.92)) < 0.01, kind + ' track')
+      assert.ok(Math.abs(p.at.y - k.wheel) < 0.05, kind + ' hub height')
+    }
+    // Paint only changes the paint: the same model in two colours has the same shape.
+    const a = Mo.bodyGeometry(0xffffff, kind),
+      c = Mo.bodyGeometry(0x000000, kind)
+    assert.equal(a.attributes.position.count, c.attributes.position.count)
+    assert.notDeepEqual(Array.from(a.attributes.color.array.slice(0, 3)), Array.from(c.attributes.color.array.slice(0, 3)))
+  }
+  const truckLen = (() => { const g = Mo.vehicleGeometry(1, 'truck'); g.computeBoundingBox(); return g.boundingBox.max.x - g.boundingBox.min.x })()
+  assert.ok(truckLen > 5 && truckLen < 6, 'pickup length ' + truckLen)
+  // Pines: two models, 1 m tall, coloured.
+  const pines = Mo.pineGeometries()
+  assert.equal(pines.length, 2)
+  for (const g of pines) {
+    g.computeBoundingBox()
+    assert.ok(Math.abs(g.boundingBox.max.y - 1) < 1e-3 && Math.abs(g.boundingBox.min.y) < 1e-3)
+    assert.ok(g.attributes.color)
+  }
+  // Wheels turn the right way: rolling forward along +x spins them clockwise seen from +z.
+  const Wh = Mo.createWheels({ near: 100 })
+  const car = new T.Mesh(Mo.vehicleGeometry(0x598296, 'car'), new T.MeshBasicMaterial())
+  car.userData.paint = 0x598296
+  const sc = new T.Scene()
+  sc.add(car)
+  const camera = new T.PerspectiveCamera()
+  camera.position.set(0, 3, 10)
+  const list = [{ obj: car }]
+  Wh.tick(list, camera, 0.5)
+  assert.ok(car.userData.wheels?.length === 4, 'close car gets real wheels')
+  car.updateMatrixWorld()
+  car.position.x += 1
+  Wh.tick(list, camera, 0.01, () => 0.3)
+  assert.ok(car.userData.spin < 0, 'spin ' + car.userData.spin)
+  assert.ok(car.userData.wheels.some((w) => w.rotation.y === -0.3), 'front wheels steer')
+  camera.position.set(500, 3, 0)
+  Wh.tick(list, camera, 0.5)
+  assert.equal(car.userData.wheels, null)
+  assert.equal(car.geometry, Mo.vehicleGeometry(0x598296, 'car'))
+  // The Pine Ranger from Hollow Motors is the pickup.
+  const P = await import('./property.js')
+  assert.equal(P.CARS.find((c) => c.id === 'ranger').kind, 'truck')
+}
+console.log('Vehicle and pine models passed.')
