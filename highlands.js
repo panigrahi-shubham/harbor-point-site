@@ -2,6 +2,7 @@
 import * as T from 'three'
 import { basinMask } from './hollow.js'
 import { carve, setGround, pisteWeight, snowLine } from './snowpeak.js'
+import { shapeLand, wetness, clearOf, nearest as riverNear, TRAIL_T } from './river.js'
 const { sin, cos, abs, max, min, sqrt, PI } = Math
 export const start = -217,
   length = 660
@@ -97,7 +98,7 @@ export function rawLandscape(x, z, west) {
 setGround((x, z) => rawLandscape(x, z, true))
 export function landscape(x, z, west) {
   const y = rawLandscape(x, z, west)
-  return west ? carve(x, z, y) : y
+  return west ? shapeLand(x, z, carve(x, z, y)) : y
 }
 let rockMap
 function vegetation() {
@@ -158,6 +159,7 @@ function land(scene, x0, x1, z0, z1, spacing, west) {
     groomed = new T.Color(0xffffff),
     grass = new T.Color(0x97b855),
     pine = new T.Color(0x38683a),
+    gravel = new T.Color(0x857c6a),
     c = new T.Color()
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),
@@ -176,6 +178,9 @@ function land(scene, x0, x1, z0, z1, spacing, west) {
       const run = pisteWeight(x, z)
       if (run > 0.35 && h > 0.5) k = Math.max(k, smooth((run - 0.35) * 2.6))
       if (k > 0) c.lerp(run > 0.5 ? groomed : snow, k).multiplyScalar(1 + 0.18 * k - 0.06 * k * seed(i, 5))
+      // River banks and the lake shore are grey-brown gravel.
+      const wet = wetness(x, z)
+      if (wet > 0) c.lerp(gravel, wet * 0.85)
     }
     tint.push(c.r, c.g, c.b)
   }
@@ -205,10 +210,14 @@ export function buildHighlands(ctx) {
     let u = t + 2,
       w = width(t),
       v = width(u)
-    strip(t, u, -w - 4, w + 4, -v - 4, v + 4, 0.026, 0x80985b, grass)
+    // Over Silverrun the verge is left out: Millrace Bridge carries the road.
+    const over = riverNear(gate(t + 1), bend(t + 1), 20)
+    if (!over || over.d > over.W + 6) strip(t, u, -w - 4, w + 4, -v - 4, v + 4, 0.026, 0x80985b, grass)
     strip(t, u, -w, w, -v, v, 0.143, 0x747478, road)
     if (t % 8 < 4) strip(t, u, -0.075, 0.075, -0.075, 0.075, 0.157, 0xfff7d7)
     for (let s of [-1, 1]) {
+      // The trail to Otter Lake leaves through a gap in the south barrier.
+      const gap = s > 0 && t >= TRAIL_T - 3 && t < TRAIL_T + 3
       const l = s * (w - 1.05),
         k = s * (v - 1.05)
       strip(t, u, l - 0.08, l + 0.08, k - 0.08, k + 0.08, 0.159, 0xfff8e5)
@@ -218,9 +227,11 @@ export function buildHighlands(ctx) {
       let len = Math.hypot(2, b[2] - a[2])
       const x = gate(t + 1),
         z = (a[2] + b[2]) * 0.5
-      B(x, 0.425, z, len + 0.08, 0.72, 0.38, t % 6 === 2 ? 0x807e6d : 0x76776a, yaw)
-      B(x, 0.813, z, len + 0.1, 0.093, 0.47, 0xbcbbaa, yaw)
-      if (t % 6 === 0) {
+      if (!gap) {
+        B(x, 0.425, z, len + 0.08, 0.72, 0.38, t % 6 === 2 ? 0x807e6d : 0x76776a, yaw)
+        B(x, 0.813, z, len + 0.1, 0.093, 0.47, 0xbcbbaa, yaw)
+      }
+      if (t % 6 === 0 && !gap) {
         const end = min(length, t + 6),
           zz = bend(end) + s * width(end)
         solids.push([
@@ -231,8 +242,8 @@ export function buildHighlands(ctx) {
           Math.atan2(zz - a[2], end - t),
         ])
       }
-      if (t % 18 === 0) B(x, 0.94, z, 0.14, 0.34, 0.16, 0xf3ce72, yaw)
-      if (t % 5 === 0 && t > 50) {
+      if (t % 18 === 0 && !gap) B(x, 0.94, z, 0.14, 0.34, 0.16, 0xf3ce72, yaw)
+      if (t % 5 === 0 && t > 50 && clearOf(gate(t), bend(t) + s * (w + 4), 3)) {
         const dz = s * (w + 2.1 + seed(t, s) * 4)
         const y = landscape(gate(t), bend(t) + dz, true)
         rock(gate(t), y + 0.4, bend(t) + dz, 1.9, 1.8, 2.1, seed(t, 54) > 0.54 ? 0x44682e : 0x36562d)
@@ -251,7 +262,7 @@ export function buildHighlands(ctx) {
       x = gate(t),
       z = bend(t) + (i % 2 ? 1 : -1) * (width(t) + 3 + seed(i, 809) ** 1.75 * 123)
     const y = landscape(x, z, true)
-    if (y < 0.2 || seed(i, 71) < 0.16) continue
+    if (y < 0.2 || seed(i, 71) < 0.16 || !clearOf(x, z, 2)) continue
     const r = 1.5 + seed(i, 133) * 2
     rock(x, y + 0.26, z, r, r * 0.98, r, [0x345832, 0x476f2e, 0x416938, 0x527934, 0x294d2d][i % 5])
   }
@@ -260,6 +271,7 @@ export function buildHighlands(ctx) {
       x = gate(t),
       z = bend(t) + (i % 2 ? 1 : -1) * (30 + seed(i, 20) * 31)
     const y = landscape(x, z, true)
+    if (!clearOf(x, z, 26)) continue
     B(x, y - 1, z, 8, 9, 6, [0xf6d599, 0xf5e7cc, 0xe59872, 0xd1e2c4][i % 4])
     B(x, y + 3.63, z, 8.5, 0.43, 6.5, 0x9f5038)
     for (let j of [-1, 0, 1])
@@ -276,6 +288,7 @@ export function buildHighlands(ctx) {
       z = bend(t) + side * (width(t) + 4 + seed(i, 90) * 9)
     const h = 5 + seed(i, 99) * 6,
       y = landscape(x, z, true)
+    if (!clearOf(x, z, 3)) continue
     line([x, y - 1, z], [x + 0.88, y + h, z], 0.19, 0x736044)
     for (let k = 0; k < 13; k++) {
       const a = k * 2.4 + i,

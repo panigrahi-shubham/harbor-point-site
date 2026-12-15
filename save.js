@@ -15,6 +15,8 @@ export function fresh() {
     skiBest: 0,
     turf: {},
     radio: 0,
+    seen: '',
+    found: {},
   }
 }
 
@@ -39,6 +41,9 @@ export function load(storage = globalThis.localStorage) {
       // v10: turf taken from the Gulls, and the last radio station.
       turf: s.turf && typeof s.turf === 'object' ? s.turf : {},
       radio: Number.isInteger(s.radio) ? s.radio : 0,
+      // v11: the uncovered world map (base64 bits) and the places found.
+      seen: typeof s.seen === 'string' && /^[A-Za-z0-9+/=]*$/.test(s.seen) ? s.seen : '',
+      found: s.found && typeof s.found === 'object' && !Array.isArray(s.found) ? s.found : {},
     }
   } catch {
     return fresh()

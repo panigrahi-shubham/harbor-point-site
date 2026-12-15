@@ -31,7 +31,10 @@ import { createArsenal, WEAPONS, SHOP } from './arsenal.js'
 import { createActors, gunFor } from './actors.js'
 import { createRunner } from './race.js'
 import { CONTACT } from './story.js'
-import { buildInteriors, ROOMS } from './interiors.js'
+import { buildInteriors, ROOMS, dance } from './interiors.js'
+import { createFog, placeAt, findPlace, placesList, foundCount, CLUB_DOOR, ALL_FOUND_BONUS, clubOpen, DRINK_PRICE } from './explore.js'
+import { createBigMap } from './bigmap.js'
+import { buildNightlife } from './nightlife.js'
 import * as Prop from './property.js'
 import { wetRoad } from './wetroad.js'
 import { createReflections } from './reflect.js'
@@ -67,6 +70,9 @@ export function startGame(ctx) {
 
   const audio = soundscape($)
   const radio = createRadio(audio)
+  // The club's sound system: Pulse 99 through the speakers, muffled out on the street.
+  const clubRadio = createRadio(audio)
+  clubRadio.set(true, 1)
   const fx = createFX(renderer, scene, cam)
   let baseFov = cam.fov
   const panel = dashboard(ctx)
@@ -769,6 +775,7 @@ export function startGame(ctx) {
     })
     combatTick(dt)
     turfTick(dt)
+    exploreTick(dt)
     shopTick()
     garageTick(dt)
     if (wanted.update(dt, police.seen || heli.h.seen) === 'cleared') {
@@ -1235,11 +1242,81 @@ export function startGame(ctx) {
     { room: 'diner', x: -925, z: -105.3, a: 0 },
     { room: 'store', x: -952, z: -105.3, a: 0 },
     { room: 'motors', x: -950, z: -87.2, a: PI },
+    { room: 'club', x: CLUB_DOOR.x, z: CLUB_DOOR.z, a: CLUB_DOOR.a, club: true },
     ...Prop.HOMES.map((h) => ({ room: h.id, x: h.door[0], z: h.door[1], a: h.door[2], home: h })),
   ]
   let inside = null,
     insideDoor = null,
     lastHour = null
+  // ---------- Nightlife ----------
+  const nightlife = buildNightlife({
+    scene,
+    doors: ctx.doors,
+    avoid: [[GUNSHOP.x, GUNSHOP.z], [RESPRAY.x, RESPRAY.z], ...Prop.HOMES.map((h) => [h.door[0], h.door[1]])],
+  })
+  function danceTick() {
+    dance(hero, clock - J.dancing, 0)
+    // Ten seconds on the floor gets a shout-out from the DJ, once a night.
+    if (clock - J.dancing > 10 && save.stats.danceDay !== save.day) {
+      save.stats.danceDay = save.day
+      save.cash += 50
+      save.stats.earned = (save.stats.earned || 0) + 50
+      persist()
+      toast('The DJ gives Nico a shout-out. Free entry tonight and $50 from the crowd.', 3)
+    }
+  }
+
+  // ---------- Exploring: the world map and places to find ----------
+  const fog = createFog(save.seen)
+  let fogStamp = 0,
+    fogSaveT = 0,
+    exploreT = 0,
+    mapWasPaused = false
+  const bigmap = createBigMap({ shore, streets: ctx.streets, rows: ctx.rows })
+  $('#map').addEventListener('click', () => mode === 'play' && toggleMap(true))
+  function exploreTick(dt) {
+    exploreT -= dt
+    fogSaveT += dt
+    if (exploreT > 0 || mode !== 'play' || inside || J.down) return
+    exploreT = 0.25
+    const p = J.car?.body.position || jb.position
+    if (fog.reveal(p.x, p.z)) fogStamp++
+    const place = placeAt(save.found, p.x, p.z)
+    if (place) {
+      const pay = findPlace(save, place.id)
+      save.seen = fog.encode()
+      persist()
+      audio.sfx('check')
+      const n = foundCount(save),
+        all = placesList().length
+      banner('Found: ' + place.name, place.note + ' ' + Save.money(pay - (n === all ? ALL_FOUND_BONUS : 0)) + ' · ' + n + ' of ' + all + ' places', 3.2)
+      if (n === all) setTimeout(() => toast('Every place found. Explorer bonus ' + Save.money(ALL_FOUND_BONUS) + '.', 4), 3400)
+      fogSaveT = 0
+    } else if (fog.dirty && fogSaveT > 15) {
+      save.seen = fog.encode()
+      persist()
+      fogSaveT = 0
+    }
+  }
+  function toggleMap(show = !bigmap.open) {
+    if (show === bigmap.open) return
+    if (show) {
+      mapWasPaused = paused
+      paused = true
+      keys.clear()
+      const p = J.car?.body.position || (inside ? insideDoor : jb.position)
+      bigmap.toggle(true, { x: p.x, z: p.z })
+    } else {
+      bigmap.toggle(false)
+      paused = mapWasPaused
+    }
+  }
+  function mapTick() {
+    if (!bigmap.open) return
+    const p = inside && insideDoor ? insideDoor : J.car?.body.position || jb.position
+    cam.getWorldDirection(tmpV)
+    bigmap.draw({ fog, save, player: p, heading: Math.atan2(tmpV.x, -tmpV.z), blips, stamp: fogStamp })
+  }
   const mapPos = new T.Vector3()
   function nearSpot(r = 1.8) {
     if (!inside) return null
@@ -1278,6 +1355,7 @@ export function startGame(ctx) {
     if (wanted.stars) return toast('Lose the police first.', 2)
     if (door.home && !Prop.owns(save, door.home.id))
       return buyHome(door.home)
+    if (door.club && !clubOpen(env.state.hour)) return toast('Lowtide is closed. It opens at 8 PM.', 2.4)
     const room = rooms[door.room]
     inside = room
     insideDoor = door
@@ -1324,6 +1402,18 @@ export function startGame(ctx) {
     panelSpot = spot
     if (spot.id === 'shop') return openShop(true, inside.id === 'gunshop' ? 'guns' : 'supplies')
     if (spot.id === 'cars') return openShop(true, 'cars')
+    if (spot.id === 'drink') {
+      if (save.cash < DRINK_PRICE) return toast('A drink costs ' + Save.money(DRINK_PRICE) + '.', 2)
+      Save.charge(save, DRINK_PRICE)
+      health.heal(10)
+      persist()
+      audio.sfx('buy')
+      return toast('“On the house next time.” A cold drink, +10 health.', 2.4)
+    }
+    if (spot.id === 'dance') {
+      J.dancing = clock
+      return toast('Nico hits the floor. Move to stop dancing.', 2.2)
+    }
     if (spot.id === 'eat') {
       if (health.hp >= 100) return toast('“You look fine, hon. Come back hungry.”', 2.2)
       if (save.cash < 15) return toast('Pie and coffee cost $15.', 2)
@@ -1741,6 +1831,7 @@ export function startGame(ctx) {
     for (const a of warGang) if (a.mode !== 'down') blips.push({ x: a.x, z: a.z, color: '#ff4d4d', kind: 'next', edge: true })
     for (const a of actors.list)
       if (a.team === 'police' && a.mode !== 'down') blips.push({ x: a.x, z: a.z, color: '#6b9bff', kind: 'next', edge: false })
+    blips.push({ x: CLUB_DOOR.x, z: CLUB_DOOR.z, label: '♪', color: clubOpen(env.state.hour) ? '#c58bff' : '#7d6a99', edge: false })
     blips.push({ ...HOSPITAL, edge: false }, { ...STATION, edge: false }, { ...GUNSHOP, edge: false }, { ...RESPRAY, edge: false })
     if (inside) {
       // Indoors, the only markers are the counters and the way out.
@@ -1851,6 +1942,17 @@ export function startGame(ctx) {
   const typing = () => ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)
   window.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return
+    if (bigmap.open) {
+      e.preventDefault()
+      if (!e.repeat && ['KeyN', 'Escape'].includes(e.code)) toggleMap(false)
+      if (e.key === '+' || e.key === '=') bigmap.zoomBy(1.25)
+      if (e.key === '-') bigmap.zoomBy(0.8)
+      return
+    }
+    if (!e.repeat && e.code === 'KeyN' && mode === 'play' && !typing()) {
+      toggleMap(true)
+      return
+    }
     if (paused && ['Space', 'Escape', 'KeyP', 'Enter'].includes(e.code)) {
       e.preventDefault()
       if (!e.repeat) togglePause()
@@ -2395,11 +2497,19 @@ export function startGame(ctx) {
       touch.jump = false
     }
     if (J.inWater && p.z < phys.sandEdge(clamp(p.x, -260, 240)) + 0.9 && ml > 0.1) v.y = Math.max(v.y, 3.4)
+    // Lakes: climb out onto a shore or a jetty ahead.
+    if (J.inWater && p.x < -262 && ml > 0.1) {
+      const top = phys.groundBelow(p.x + mx * 1.1, 1.6, p.z + mz * 1.1, 3, G.GROUND)
+      if (top !== null && top > -0.5) {
+        p.set(p.x + mx * 0.9, top + 0.08, p.z + mz * 0.9)
+        v.set(mx, 0.5, mz)
+      }
+    }
     if (J.inWater) {
       // Tread water with the head above the surface; the open sea pushes back to the beach.
       v.y += ((-1.05 - p.y) * 9 - v.y * 2.5) * dt
       const shoreline = phys.sandEdge(clamp(p.x, -260, 240))
-      if (p.z > shoreline + 45) v.z -= 6 * dt
+      if (p.z > shoreline + 45 && p.x > -262) v.z -= 6 * dt
     }
     if (J.grounded && v.y < 0) v.y = Math.max(v.y, -1)
   }
@@ -2533,7 +2643,7 @@ export function startGame(ctx) {
       }
       gameTick(dt)
       if (J.car && J.car.body.position.y < -2.2) {
-        toast('The car sank. Nico swims for the beach.', 2.4)
+        toast('The car sank. Nico swims for the shore.', 2.4)
         const c = J.car
         exitCar()
         jb.position.y = -1
@@ -2588,11 +2698,14 @@ export function startGame(ctx) {
         hero.root.rotation.x += (-1.45 - hero.root.rotation.x) * Math.min(1, dt * 6)
         hero.root.position.y += 0.25
       } else hero.root.rotation.x = 0
-      animate(hero, paused ? 0 : dt, J.down ? 0 : sp, {
-        air: !J.grounded && !J.inWater && jb.velocity.y > -6 && Math.abs(jb.position.y - J.groundY) > 0.35,
-        swim: J.inWater,
-        kick: J.kick > 0 ? 1 - J.kick / 0.35 : 0,
-      })
+      if (J.dancing && (sp > 0.6 || !inside)) J.dancing = 0
+      if (J.dancing) danceTick()
+      else
+        animate(hero, paused ? 0 : dt, J.down ? 0 : sp, {
+          air: !J.grounded && !J.inWater && jb.velocity.y > -6 && Math.abs(jb.position.y - J.groundY) > 0.35,
+          swim: J.inWater,
+          kick: J.kick > 0 ? 1 - J.kick / 0.35 : 0,
+        })
       if (arsenal.armed && !J.down && (aimT > 0 || mouseFire || held('KeyF'))) {
         hero.arms[0].rotation.x = -PI / 2
         hero.arms[0].rotation.z = 0
@@ -2620,7 +2733,18 @@ export function startGame(ctx) {
     lastHour = env.state.hour
     const lights = env.state.lights
     const atPlayer = J.car?.body.position || jb.position
-    radio.tick(mode === 'play' && !paused && !J.down && !!J.car && !J.car.bike)
+    ctx.river?.update(paused ? 0 : dt, { tint: ctx.water.material.uniforms.uTint.value, lights, camPos: cam.position })
+    radio.tick(mode === 'play' && !paused && !J.down && !!J.car && !J.car.bike && inside?.id !== 'club')
+    if (inside?.tick) inside.tick(paused ? 0 : dt)
+    {
+      // Lowtide: loud inside, a thump through the wall outside while it is open.
+      const open = clubOpen(env.state.hour)
+      const dClub = Math.hypot(atPlayer.x - CLUB_DOOR.x, atPlayer.z - CLUB_DOOR.z)
+      const inClub = inside?.id === 'club'
+      const near = !inside && open && dClub < 45 && mode === 'play'
+      clubRadio.tick(!paused && (inClub || near), inClub ? 0.6 : 0.5 * (1 - dClub / 45), inClub ? 6000 : 320)
+    }
+    nightlife.update(paused ? 0 : dt, { lights, hour: env.state.hour, camPos: cam.position })
     audio.tick(
       dt,
       J,
@@ -2826,6 +2950,7 @@ export function startGame(ctx) {
     hudTick(paused ? 0 : dt)
     if (insideDoor) mapPos.set(insideDoor.x, 0, insideDoor.z)
     panel.draw(mode, J, env, insideDoor ? mapPos : atPlayer, cam, cars, clock, paused, blips)
+    mapTick()
     // Field of view widens with speed in the chase view.
     const kmh = mode === 'play' && J.car ? Math.abs(J.car.vf || 0) : 0
     const fov = baseFov + (J.car && !inSeat ? Math.min(9, Math.max(0, kmh - 8) * 0.27) : 0)
@@ -3067,6 +3192,12 @@ export function startGame(ctx) {
     heli,
     radio,
     createRadio,
+    clubRadio,
+    fog,
+    bigmap,
+    toggleMap,
+    nightlife,
+    places: placesList,
     get war() {
       return war
     },

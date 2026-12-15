@@ -4,6 +4,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { makeHuman, randomLook } from './people.js'
+import { DRINK_PRICE } from './explore.js'
 
 const FLOOR_Y = 0.17
 
@@ -35,6 +36,13 @@ function floorTexture(kind) {
       g.fillRect(i * 32, 0, 2, 256)
       g.fillRect(0, i * 32, 256, 2)
     }
+  } else if (kind === 'club') {
+    g.fillStyle = '#15131c'
+    g.fillRect(0, 0, 256, 256)
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = Math.random() < 0.5 ? '#0000002a' : '#ffffff08'
+      g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2)
+    }
   } else {
     g.fillStyle = '#8d8b86'
     g.fillRect(0, 0, 256, 256)
@@ -58,6 +66,7 @@ export const ROOMS = {
   motors: { name: 'Hollow Motors', w: 20, d: 14, h: 5, floor: 'tile', wall: 0xeef0f2, trim: 0x355f8a },
   flat: { name: 'Your flat', w: 12, d: 10, h: 3.4, floor: 'wood', wall: 0xd8d0c0, trim: 0x8a6a4c },
   cabin: { name: 'Your cabin', w: 12, d: 10, h: 3.6, floor: 'wood', wall: 0xa47c56, trim: 0x5a4030 },
+  club: { name: 'Lowtide Club', w: 22, d: 16, h: 5, floor: 'club', wall: 0x1c1830, trim: 0x7a3cff },
 }
 
 export function buildInteriors({ scene, phys, vehicle, carMat }) {
@@ -100,13 +109,15 @@ export function buildInteriors({ scene, phys, vehicle, carMat }) {
     box(w / 2 - 0.02, FLOOR_Y + 0.08, 0, 0.06, 0.16, d, trim)
     box(0, FLOOR_Y + 1.15, d / 2 - 0.02, 1.4, 2.3, 0.08, 0x4a3a2c)
     box(0, FLOOR_Y + 1.5, d / 2 - 0.07, 0.8, 0.8, 0.03, 0xbcd6e6, glow)
-    // Windows on the side walls let in daylight (they glow softly).
+    // Windows on the side walls let in daylight (they glow softly). The club has none.
+    if (id !== 'club')
     for (const s of [-1, 1])
       for (const z of [-d / 4, d / 4]) {
         box(s * (w / 2 - 0.03), FLOOR_Y + 1.8, z, 0.05, 1.3, 1.8, trim)
         box(s * (w / 2 - 0.07), FLOOR_Y + 1.8, z, 0.03, 1.1, 1.6, 0xcfe2ee, glow)
       }
     // Ceiling lamps.
+    if (id !== 'club')
     for (let x = -w / 2 + 3; x <= w / 2 - 3; x += Math.max(3, (w - 6) / 2))
       for (const z of [-d / 4, d / 4]) box(x, FLOOR_Y + h - 0.06, z, 1.1, 0.08, 0.5, 0xfff3d6, glow)
 
@@ -171,6 +182,8 @@ export function buildInteriors({ scene, phys, vehicle, carMat }) {
       }
       keeper(6, 1)
       spots.push({ id: 'cars', x: 6, z: 3.4, label: 'buy a car' })
+    } else if (id === 'club') {
+      clubFittings({ plan, origin, box, solid, glow, keeper, spots, scene, d, w, h })
     } else {
       // Home: bed, sofa, rug, a table, the kitchen counter and a TV.
       solid(-3.8, FLOOR_Y + 0.3, -3, 2.2, 0.6, 3, 0x8a6a4c)
@@ -212,6 +225,7 @@ export function buildInteriors({ scene, phys, vehicle, carMat }) {
     rooms[id] = {
       id,
       ...plan,
+      tick: plan.tick || null,
       origin,
       meshes,
       spots: spots.map((s) => ({ ...s, wx: origin.x + s.x, wz: origin.z + s.z })),
@@ -219,4 +233,122 @@ export function buildInteriors({ scene, phys, vehicle, carMat }) {
     }
   }
   return rooms
+}
+
+// The club: a lit dance floor, a DJ booth with speaker stacks, a long bar, booths,
+// sweeping coloured beams and a crowd that dances all night.
+function clubFittings({ plan, origin, box, solid, glow, keeper, spots, scene, d, w, h }) {
+  const Y = FLOOR_Y
+  // Bar along the left wall, with a lit shelf of bottles behind it.
+  solid(-w / 2 + 2.2, Y + 0.55, -1, 1, 1.1, 9, 0x2a2238)
+  box(-w / 2 + 2.2, Y + 1.12, -1, 1.2, 0.06, 9.2, 0xb9a2ff, glow)
+  box(-w / 2 + 0.25, Y + 1.9, -1, 0.3, 1.6, 8.6, 0x241d33)
+  for (let j = 0; j < 3; j++)
+    for (let k = 0; k < 14; k++)
+      box(-w / 2 + 0.45, Y + 1.35 + j * 0.5, -4.8 + k * 0.58, 0.12, 0.32, 0.12, [0x46d6ff, 0xffb347, 0x7dff9a, 0xff6ad5][(j + k) & 3], glow)
+  for (let k = 0; k < 6; k++) solid(-w / 2 + 3.3, Y + 0.38, -4.5 + k * 1.4, 0.5, 0.76, 0.5, 0x3a3050)
+  keeper(-w / 2 + 1.2, -1, Math.PI / 2)
+  spots.push({ id: 'drink', x: -w / 2 + 3.4, z: 3, label: 'buy a drink ($' + DRINK_PRICE + ')' })
+  // DJ booth and speaker stacks at the back.
+  solid(0, Y + 0.6, -d / 2 + 1.6, 4.4, 1.2, 1.4, 0x231d33)
+  box(0, Y + 1.24, -d / 2 + 1.6, 4.2, 0.08, 1.2, 0x111111)
+  box(-1, Y + 1.3, -d / 2 + 1.6, 0.9, 0.05, 0.9, 0x46d6ff, glow)
+  box(1, Y + 1.3, -d / 2 + 1.6, 0.9, 0.05, 0.9, 0x46d6ff, glow)
+  box(0, Y + 0.6, -d / 2 + 2.32, 4.3, 0.12, 0.02, 0xff6ad5, glow)
+  for (const s of [-1, 1]) {
+    solid(s * 4.2, Y + 1.4, -d / 2 + 1, 1.6, 2.8, 1.2, 0x15121e)
+    for (const y of [0.6, 1.5, 2.3]) box(s * 4.2, Y + y, -d / 2 + 1.62, 0.9, 0.7, 0.04, 0x2c2c36)
+  }
+  keeper(0, -d / 2 + 0.6)
+  // Booths along the right wall.
+  for (const z of [-4, 0, 4]) {
+    solid(w / 2 - 1.4, Y + 0.38, z, 1.2, 0.76, 2.4, 0x4a2e6a)
+    solid(w / 2 - 2.9, Y + 0.36, z, 0.9, 0.72, 0.9, 0x2a2238)
+    box(w / 2 - 2.9, Y + 0.76, z, 0.18, 0.12, 0.18, 0xffd38a, glow)
+  }
+  // Neon strips round the walls near the ceiling.
+  box(0, Y + h - 0.4, -d / 2 + 0.06, w - 0.4, 0.08, 0.04, 0xff4fa3, glow)
+  for (const s of [-1, 1]) box(s * (w / 2 - 0.06), Y + h - 0.4, 0, 0.04, 0.08, d - 0.4, 0x46d6ff, glow)
+  box(0, Y + h - 0.06, 0, 2, 0.06, 2, 0x332a48)
+  spots.push({ id: 'dance', x: 0, z: 1.2, label: 'dance' })
+
+  // The dance floor: a grid of tiles whose colours chase each other.
+  const FW = 8,
+    FD = 7
+  const floorMat = new T.ShaderMaterial({
+    uniforms: { time: { value: 0 }, power: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `uniform float time, power; varying vec2 vUv;
+      vec3 hue(float h){return clamp(abs(mod(h*6.+vec3(0,4,2),6.)-3.)-1.,0.,1.);}
+      void main(){ vec2 g=vUv*vec2(${FW}.,${FD}.); vec2 c=floor(g); vec2 f=fract(g);
+        float beat=floor(time*2.05);
+        float r=fract(sin(dot(c+beat,vec2(12.9898,78.233)))*43758.5453);
+        float wave=.5+.5*sin(length(c-vec2(${(FW / 2).toFixed(1)},${(FD / 2).toFixed(1)}))*1.3-time*4.1);
+        vec3 col=hue(fract(r*.7+time*.05))*(.35+.65*step(.45,r*wave+.2));
+        float edge=step(.06,f.x)*step(.06,f.y)*step(f.x,.94)*step(f.y,.94);
+        gl_FragColor=vec4(col*edge*power+vec3(.04),1.);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const floorMesh = new T.Mesh(new T.PlaneGeometry(FW * 1.2, FD * 1.2).rotateX(-Math.PI / 2), floorMat)
+  floorMesh.position.set(origin.x, Y + 0.012, origin.z - 0.6)
+  scene.add(floorMesh)
+  // Beams from the ceiling that sweep across the room.
+  const beamMat = (c) =>
+    new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.16, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })
+  const beams = []
+  ;[0xff4fa3, 0x46d6ff, 0x7dff9a, 0xb76bff, 0xffe066].forEach((c, i) => {
+    const g = new T.ConeGeometry(1.4, h - 0.2, 16, 1, true).translate(0, -(h - 0.2) / 2, 0)
+    const m = new T.Mesh(g, beamMat(c))
+    m.position.set(origin.x - 6 + i * 3, Y + h - 0.1, origin.z - 2 + (i % 2) * 2)
+    scene.add(m)
+    beams.push(m)
+  })
+  // Dancers.
+  const dancers = []
+  for (let i = 0; i < 12; i++) {
+    const p = makeHuman(randomLook(Math.random))
+    const x = -3.6 + (i % 4) * 2.4 + (Math.random() - 0.5) * 0.8,
+      z = -3.4 + Math.floor(i / 4) * 2.4 + (Math.random() - 0.5) * 0.8
+    if (Math.hypot(x, z - 1.2) < 1.4) continue
+    p.root.position.set(origin.x + x, Y, origin.z + z)
+    p.root.rotation.y = Math.random() * 6.28
+    scene.add(p.root)
+    dancers.push({ p, style: i % 3, off: Math.random() * 6 })
+  }
+  let t = 0
+  plan.tick = (dt) => {
+    t += dt
+    floorMat.uniforms.time.value = t
+    beams.forEach((b, i) => {
+      b.rotation.z = Math.sin(t * (0.7 + i * 0.13) + i) * 0.55
+      b.rotation.x = Math.cos(t * (0.5 + i * 0.17) + i * 2) * 0.45
+    })
+    for (const d of dancers) dance(d.p, t + d.off, d.style)
+  }
+}
+
+// A dance on the beat (about 123 bpm). style 0: bounce and clap, 1: sway, 2: arms up.
+export function dance(h, t, style = 0) {
+  const b = t * 2.05 * Math.PI * 2
+  const bounce = Math.abs(Math.sin(b / 2))
+  h.torso.position.y = 0.9 + bounce * 0.06
+  h.legs[0].rotation.x = Math.sin(b / 2) * 0.25
+  h.legs[1].rotation.x = -Math.sin(b / 2) * 0.25
+  h.torso.rotation.x = 0
+  h.head.rotation.x = Math.sin(b) * 0.12
+  if (style === 0) {
+    h.arms[0].rotation.x = h.arms[1].rotation.x = -1.2 + Math.sin(b) * 0.3
+    h.arms[0].rotation.z = -0.4 + Math.sin(b) * 0.25
+    h.arms[1].rotation.z = 0.4 - Math.sin(b) * 0.25
+  } else if (style === 1) {
+    h.root.rotation.z = Math.sin(b / 2) * 0.08
+    h.arms[0].rotation.x = Math.sin(b / 2) * 0.6
+    h.arms[1].rotation.x = -Math.sin(b / 2) * 0.6
+    h.arms[0].rotation.z = h.arms[1].rotation.z = 0
+  } else {
+    h.arms[0].rotation.x = h.arms[1].rotation.x = 0
+    h.arms[0].rotation.z = -2.6 + Math.sin(b) * 0.25
+    h.arms[1].rotation.z = 2.6 - Math.sin(b) * 0.25
+  }
 }

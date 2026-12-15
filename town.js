@@ -1,6 +1,8 @@
 import { buildHighlands } from './highlands.js'
 import { buildScenery, plantPines } from './scenery.js'
 import { buildVillage } from './village.js'
+import { buildRiver, riverPines } from './river.js'
+import { landscape } from './highlands.js'
 import { addSway } from './sway.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -1349,6 +1351,8 @@ for (let z of rows) {
 for (let x = -29.2; x <= 5.2; x += 2.85) for (let z of [-82.9, -68.1]) if (rand() < 0.8) car(x, z, PI / 2)
 const hills = buildHighlands({ scene, at, face, road, grass, plain, line, B, rock, tree, lamp, solids })
 const scenery = buildScenery(scene)
+const river = buildRiver({ scene, ground: road, solids })
+plantPines(scene, riverPines((x, z) => landscape(x, z, true)))
 buildVillage({ at, B, line, face, ground, walls, roof, entry, lot, ao, lamp, car, road, tree, pines: (l) => plantPines(scene, l) })
 forest()
 finish()
@@ -1421,5 +1425,6 @@ startGame({
   ],
   OrbitControls,
   scenery,
+  river,
   doors,
 })

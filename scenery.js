@@ -5,6 +5,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { gate, bend, width, length, landscape, seed } from './highlands.js'
 import { addSway } from './sway.js'
+import { clearOf } from './river.js'
 
 const { PI, abs, atan, sign, max } = Math
 const tangent = (t) => (bend(t + 0.5) - bend(t - 0.5)) // dz per metre of t
@@ -107,7 +108,7 @@ export function buildScenery(scene, houses = HOUSES) {
     const x = gate(t) + (seed(i, 3304) - 0.5) * 3,
       z = bend(t) + side * off
     const y = ground(x, z)
-    if (y < 0.05 || nearHouse(x, z, 9)) continue
+    if (y < 0.05 || nearHouse(x, z, 9) || !clearOf(x, z, 2)) continue
     const h = 7 + seed(i, 3305) * 9 + Math.min(4, off * 0.03)
     const w = h * (0.82 + seed(i, 3306) * 0.3)
     m4.compose(
@@ -150,7 +151,7 @@ export function buildScenery(scene, houses = HOUSES) {
     const x = gate(t) + (seed(i, 4403) - 0.5) * 2,
       z = bend(t) + side * off
     let y = off < width(t) + 4 ? 0.02 : ground(x, z)
-    if (y < -0.3) continue
+    if (y < -0.3 || !clearOf(x, z)) continue
     const s = 0.6 + seed(i, 4404) * 0.8
     m4.compose(pos.set(x, max(y, 0.02) - 0.05, z), q.setFromAxisAngle(up, seed(i, 4405) * PI), scl.set(s * 1.3, s, s * 1.3))
     const k = 0.75 + seed(i, 4406) * 0.4
@@ -176,7 +177,7 @@ export function buildScenery(scene, houses = HOUSES) {
         x1 = gate(t + 2.6)
       const y0 = max(0.02, ground(x0, z0)),
         y1 = max(0.02, ground(x1, z1))
-      if (abs(y1 - y0) > 1.2) continue
+      if (abs(y1 - y0) > 1.2 || !clearOf(x0, z0, 1) || !clearOf(x1, z1, 1)) continue
       fence.push([m4.compose(pos.set(x0, y0 + 0.55, z0), q.identity(), scl.set(0.12, 1.2, 0.12)).clone(), white])
       const yaw = Math.atan2(-(z1 - z0), x1 - x0)
       const len = Math.hypot(x1 - x0, z1 - z0)
@@ -203,6 +204,7 @@ export function buildScenery(scene, houses = HOUSES) {
     const side = -1
     const x = gate(t),
       z = bend(t) + side * (width(t) + 9.5)
+    if (!clearOf(x, z, 2)) continue
     const y = max(0.02, ground(x, z))
     const yaw = atan(tangent(t))
     poles.push([m4.compose(pos.set(x, y - 0.3, z), q.setFromAxisAngle(up, yaw), scl.set(1, 1, 1)).clone(), brown])
@@ -260,6 +262,7 @@ export function buildScenery(scene, houses = HOUSES) {
     const side = -sign(c) // the outside of the bend
     const x = gate(t),
       z = bend(t) + side * (width(t) + 1.1)
+    if (!clearOf(x, z)) continue
     const y = max(0.15, ground(x, z))
     const yaw = atan(tangent(t))
     // The board faces the road; its arrow points the way westbound traffic turns.

@@ -1,6 +1,22 @@
-# Harbor Point v10.0 · Turf, heat and radio
+# Harbor Point v11.0 · River, map and nightlife
 
-Open **Harbor-Point-v10.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+Open **Harbor-Point-v11.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+
+## v11: Silverrun River, the world map and Harbor Point after dark
+
+- **Silverrun River.** A river now runs through Verdant Pass. It rises high in the north peaks, runs down a gorge and drops 32 m over **Silverfall** into a plunge pool. It then flows under **Millrace Bridge** on the pass road and ends in **Otter Lake**.
+- **Otter Lake camp.** Just east of the bridge, a gravel trail leaves the pass through a gap in the barrier and runs down to a camp on the lake shore. The camp has tents, a fire ring, a picnic table, a canoe and a jetty. You can walk or drive the trail. You can swim in the lake and climb back out onto the shore or the jetty. The fire and lanterns glow at night.
+- **World map.** Press **N**, or click the minimap, to open a full-screen map of the whole world. It starts dark and fills in wherever Nico goes, on foot or in a car. Drag to move it, and use the wheel or + / − to zoom. The game pauses while the map is open. Your uncovered map is saved.
+- **Places to find.** There are 12 places to find around the world, including the end of the pier, Millrace Bridge, the jetty, the fire tower and the Snowcap summit. Each one pays $100 when you reach it, and finding all 12 pays a $1,500 bonus. The map stars the places you have found and shows a **?** for nearby places you haven't found yet. The side panel counts both.
+- **Nightlife.**
+  - **Lowtide Club.** A nightclub on Ocean Drive, shown as **♪** on the minimap. It is open from 8 PM to 5 AM.
+    - Inside there is a lit dance floor, sweeping coloured beams, a DJ booth, a bar and a dancing crowd.
+    - Buy a drink at the bar for $10 (+10 health).
+    - Press E on the floor to dance. Ten seconds of dancing earns a $50 shout-out once a night.
+    - Pulse 99 plays loud inside and thumps through the wall outside.
+  - **Neon signs.** Signs over shop doors on the seafront and in Old Town glow at night, and a few of them flicker.
+  - **Out on the town.** At night a queue and a bouncer wait outside Lowtide, and small groups chat on Ocean Drive, on the boardwalk and in Pine Hollow. String lights hang along the boardwalk, across the street outside the club and across Pine Hollow's main street.
+- **Saves.** Your v10 save still loads.
 
 ## v10: drive-bys, five stars, turf wars, the radio and Marta Lund
 
@@ -154,6 +170,7 @@ Streetlights break when struck by a moving physics car. The pole falls, sparks s
 | C | Toggle the hood camera in a car |
 | Q | Kick a prop or shove a car |
 | B | Change the radio station in a car |
+| N | Open or close the world map (or click the minimap) |
 | R | Return Nico to the promenade, flip a car upright, or go back to the top of the ski run |
 | M | Mute or restore the sound |
 | V | Switch between Enhanced and Classic graphics |

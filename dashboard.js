@@ -3,6 +3,110 @@ import { bend } from './highlands.js'
 import { MAIN, MAIN_Z, CROSS, LANE, NAME, basinE } from './hollow.js'
 import { along, LENGTH, LIFT, NAME as PEAK } from './snowpeak.js'
 import * as T from 'three'
+import { SAMPLES as RIVER, lakePoint, trailLine, CAMP } from './river.js'
+// The whole world's ground, water and roads, in world metres (the caller sets the transform).
+export function drawWorld(k, shore, streets, rows) {
+  function land(pad, c) {
+    k.fillStyle = c
+    k.beginPath()
+    k.moveTo(-250, -327)
+    k.lineTo(222, -327)
+    for (let j = 222; j >= -250; j -= 4) k.lineTo(j, shore(j) + pad)
+    k.fill()
+  }
+  land(36, '#b2a889')
+  land(5, '#293b43')
+  k.fillStyle = '#254333'
+  k.fillRect(-1150, -430, 899, 630)
+  k.strokeStyle = '#ffffff10'
+  k.lineWidth = 0.8
+  for (let i = 0; i < 10; i++) {
+    k.beginPath()
+    k.ellipse(-540, -195, 170 + i * 16, 86 + i * 10, 0.45, 0, Math.PI * 2)
+    k.stroke()
+  }
+  // Silverrun River, Otter Lake and the trail down to the camp.
+  k.strokeStyle = '#266174'
+  k.lineCap = k.lineJoin = 'round'
+  for (let i = 0; i + 4 < RIVER.length; i += 4) {
+    const a = RIVER[i],
+      b = RIVER[i + 4]
+    k.lineWidth = Math.max(3, a.W * 2)
+    k.beginPath()
+    k.moveTo(a.x, a.z)
+    k.lineTo(b.x, b.z)
+    k.stroke()
+  }
+  k.fillStyle = '#266174'
+  k.beginPath()
+  for (let i = 0; i <= 48; i++) {
+    const [x, z] = lakePoint((i / 48) * Math.PI * 2, 1)
+    i ? k.lineTo(x, z) : k.moveTo(x, z)
+  }
+  k.fill()
+  k.strokeStyle = '#b9a984'
+  k.lineWidth = 4
+  k.beginPath()
+  trailLine().forEach(([x, z], i) => (i ? k.lineTo(x, z) : k.moveTo(x, z)))
+  k.stroke()
+  k.fillStyle = '#b9a984'
+  k.beginPath()
+  k.arc(CAMP.x, CAMP.z, CAMP.r * 0.8, 0, 6.284)
+  k.fill()
+  k.lineCap = k.lineJoin = 'round'
+  k.lineWidth = 5
+  k.strokeStyle = '#81989d'
+  k.beginPath()
+  for (let j of streets) {
+    k.moveTo(j, -274)
+    k.lineTo(j, shore(j))
+  }
+  for (let j of rows) {
+    k.moveTo(-217, j)
+    k.lineTo(Math.min(211, Math.sqrt((18 - j) / 0.00208) - 42), j)
+  }
+  k.stroke()
+  k.strokeStyle = '#eeeadd'
+  k.lineWidth = 7
+  k.beginPath()
+  for (let j = -215; j < 205; j += 3) k.lineTo(j, shore(j))
+  k.stroke()
+  k.strokeStyle = '#efbd55'
+  k.beginPath()
+  k.moveTo(-198, -96)
+  for (let t = 0; t <= 660; t += 3) k.lineTo(-217 - t, bend(t))
+  k.stroke()
+  // Pine Hollow's streets.
+  k.strokeStyle = '#81989d'
+  k.lineWidth = 6
+  k.beginPath()
+  k.moveTo(MAIN.x0, MAIN_Z)
+  k.lineTo(MAIN.x1, MAIN_Z)
+  for (const c of CROSS) {
+    k.moveTo(c.x, c.z0)
+    k.lineTo(c.x, c.z1)
+  }
+  k.moveTo(LANE.x0, LANE.z)
+  k.lineTo(LANE.x1, LANE.z)
+  k.stroke()
+  // The ski run on Snowcap Peak, and the chairlift beside it.
+  k.strokeStyle = '#f4f8ff'
+  k.lineWidth = 10
+  k.beginPath()
+  for (let s = 0; s <= LENGTH; s += 4) {
+    const a = along(s)
+    k.lineTo(a.x, a.z)
+  }
+  k.stroke()
+  k.strokeStyle = '#3a3f45'
+  k.lineWidth = 1.6
+  k.setLineDash([4, 3])
+  k.beginPath()
+  k.moveTo(LIFT.bottom[0], LIFT.bottom[1])
+  k.lineTo(LIFT.top[0], LIFT.top[1])
+  k.stroke()
+  k.setLineDash([])
+}
 export function dashboard({ $, shore, streets, rows }) {
   let gear = 0
   const ctx = $('#map').getContext('2d'),
@@ -21,78 +125,7 @@ export function dashboard({ $, shore, streets, rows }) {
     k.rotate(-a - Math.PI / 2)
     k.scale(1.94, 1.94)
     k.translate(-x, -z)
-    function land(pad, c) {
-      k.fillStyle = c
-      k.beginPath()
-      k.moveTo(-250, -327)
-      k.lineTo(222, -327)
-      for (let j = 222; j >= -250; j -= 4) k.lineTo(j, shore(j) + pad)
-      k.fill()
-    }
-    land(36, '#b2a889')
-    land(5, '#293b43')
-    k.fillStyle = '#254333'
-    k.fillRect(-1150, -430, 899, 630)
-    k.strokeStyle = '#ffffff10'
-    k.lineWidth = 0.8
-    for (let i = 0; i < 10; i++) {
-      k.beginPath()
-      k.ellipse(-540, -195, 170 + i * 16, 86 + i * 10, 0.45, 0, Math.PI * 2)
-      k.stroke()
-    }
-    k.lineCap = k.lineJoin = 'round'
-    k.lineWidth = 5
-    k.strokeStyle = '#81989d'
-    k.beginPath()
-    for (let j of streets) {
-      k.moveTo(j, -274)
-      k.lineTo(j, shore(j))
-    }
-    for (let j of rows) {
-      k.moveTo(-217, j)
-      k.lineTo(Math.min(211, Math.sqrt((18 - j) / 0.00208) - 42), j)
-    }
-    k.stroke()
-    k.strokeStyle = '#eeeadd'
-    k.lineWidth = 7
-    k.beginPath()
-    for (let j = -215; j < 205; j += 3) k.lineTo(j, shore(j))
-    k.stroke()
-    k.strokeStyle = '#efbd55'
-    k.beginPath()
-    k.moveTo(-198, -96)
-    for (let t = 0; t <= 660; t += 3) k.lineTo(-217 - t, bend(t))
-    k.stroke()
-    // Pine Hollow's streets.
-    k.strokeStyle = '#81989d'
-    k.lineWidth = 6
-    k.beginPath()
-    k.moveTo(MAIN.x0, MAIN_Z)
-    k.lineTo(MAIN.x1, MAIN_Z)
-    for (const c of CROSS) {
-      k.moveTo(c.x, c.z0)
-      k.lineTo(c.x, c.z1)
-    }
-    k.moveTo(LANE.x0, LANE.z)
-    k.lineTo(LANE.x1, LANE.z)
-    k.stroke()
-    // The ski run on Snowcap Peak, and the chairlift beside it.
-    k.strokeStyle = '#f4f8ff'
-    k.lineWidth = 10
-    k.beginPath()
-    for (let s = 0; s <= LENGTH; s += 4) {
-      const a = along(s)
-      k.lineTo(a.x, a.z)
-    }
-    k.stroke()
-    k.strokeStyle = '#3a3f45'
-    k.lineWidth = 1.6
-    k.setLineDash([4, 3])
-    k.beginPath()
-    k.moveTo(LIFT.bottom[0], LIFT.bottom[1])
-    k.lineTo(LIFT.top[0], LIFT.top[1])
-    k.stroke()
-    k.setLineDash([])
+    drawWorld(k, shore, streets, rows)
     for (let car of cars) {
       const { x: cx, z: cz } = car.body.position
       if (Math.hypot(x - cx, z - cz) > 95) continue

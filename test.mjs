@@ -519,3 +519,65 @@ console.log('Snowcap Peak, skiing and bikes passed.')
   assert.equal(arc[2].requires(save), false)
 }
 console.log('Turf wars, radio and the Snowcap story passed.')
+
+// v11: Silverrun River, Otter Lake, the world map and Lowtide.
+{
+  const R = await import('./river.js')
+  const E = await import('./explore.js')
+  // The river only ever runs downhill, and it reaches the lake at sea level.
+  for (let i = 1; i < R.SAMPLES.length; i++) assert.ok(R.SAMPLES[i].L <= R.SAMPLES[i - 1].L + 1e-9, 'river flows downhill')
+  assert.equal(R.SAMPLES.at(-1).L, R.SEA)
+  assert.ok(R.lakeE(R.SAMPLES.at(-1).x, R.SAMPLES.at(-1).z) < 1.05, 'the river ends in the lake')
+  // Millrace Bridge carries the pass over the river; the road surface there is still solid.
+  const b = R.bridge()
+  assert.ok(b.g < 1 && b.t > 300 && b.t < 400)
+  assert.ok(Math.abs(phys.groundBelow(b.x, 1, b.z, 2, G.GROUND) - 0.17) < 0.001)
+  // The valley is cut down to the water under the bridge but not on the road beside it.
+  const { landscape: landscapeAt } = await import("./highlands.js")
+  assert.ok(landscapeAt(b.x, b.z, true) < R.SEA)
+  // The lake: open water to swim in, solid ground at the camp and on the jetty.
+  assert.equal(phys.groundBelow(R.LAKE.x, 1, R.LAKE.z, 4, G.GROUND), null, 'the lake has no floor')
+  assert.ok(Math.abs(phys.groundBelow(R.CAMP.x, 1, R.CAMP.z, 2, G.GROUND) - 0.17) < 0.001)
+  assert.ok(phys.groundBelow(R.JETTY.x1, 1, R.JETTY.z1, 2, G.GROUND) > 0.3, 'jetty deck')
+  // The trail is clear from the pass to the camp, and fenced in on both sides.
+  const line = R.trailLine()
+  for (let i = 0; i + 1 < line.length; i++)
+    for (let u = 0; u <= 1; u += 0.1) {
+      const x = line[i][0] + (line[i + 1][0] - line[i][0]) * u,
+        z = line[i][1] + (line[i + 1][1] - line[i][1]) * u
+      assert.equal(phys.groundBelow(x, 8, z, 9, G.STATIC), null, 'trail blocked at ' + x.toFixed(1) + ',' + z.toFixed(1))
+      assert.ok(Math.abs(phys.groundBelow(x, 1, z, 2, G.GROUND) - 0.17) < 0.001)
+    }
+  assert.notEqual(phys.groundBelow(-550.4 - 3.65, 8, -60, 9, G.STATIC), null, 'fence by the river')
+  assert.ok(!R.clearOf(b.x, b.z) && !R.clearOf(R.CAMP.x, R.CAMP.z) && R.clearOf(-700, -95))
+  // The map: bits survive the save, places pay once, and finding all of them pays the bonus.
+  const fog = E.createFog('')
+  assert.ok(fog.reveal(0, -100) > 50)
+  assert.equal(fog.reveal(0, -100), 0)
+  const back = E.createFog(fog.encode())
+  assert.ok(back.seenAt(0, -100) && !back.seenAt(-600, -60))
+  assert.ok(back.explored() > 0 && back.explored() < 0.2)
+  const places = E.placesList()
+  assert.equal(places.length, 12)
+  assert.equal(new Set(places.map((p) => p.id)).size, 12)
+  const s = Save.fresh()
+  s.cash = 0
+  assert.equal(E.placeAt(s.found, places[0].x, places[0].z).id, places[0].id)
+  assert.equal(E.findPlace(s, places[0].id), E.FIND_REWARD)
+  assert.equal(E.findPlace(s, places[0].id), 0)
+  assert.equal(E.placeAt(s.found, places[0].x, places[0].z), null)
+  for (const p of places.slice(1, -1)) E.findPlace(s, p.id)
+  assert.equal(E.findPlace(s, places.at(-1).id), E.FIND_REWARD + E.ALL_FOUND_BONUS)
+  assert.equal(s.cash, 12 * E.FIND_REWARD + E.ALL_FOUND_BONUS)
+  // Saves keep the map; old saves and junk load as an empty map.
+  const kept = Save.load({ getItem: () => JSON.stringify({ ...s, seen: fog.encode() }) })
+  assert.equal(kept.seen, fog.encode())
+  assert.equal(Object.keys(kept.found).length, 12)
+  const old = Save.load({ getItem: () => JSON.stringify({ cash: 5, turf: {} }) })
+  assert.equal(old.seen, '')
+  assert.deepEqual(old.found, {})
+  assert.equal(Save.load({ getItem: () => JSON.stringify({ seen: '<script>', found: [1] }) }).seen, '')
+  // Lowtide keeps night hours.
+  assert.ok(E.clubOpen(22) && E.clubOpen(2) && !E.clubOpen(13) && !E.clubOpen(5) && E.clubOpen(20))
+}
+console.log('River, lake, world map and nightlife passed.')

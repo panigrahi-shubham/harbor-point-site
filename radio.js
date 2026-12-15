@@ -216,10 +216,12 @@ export function createRadio(audio) {
     else if (kind === 'lead') tone(s.lead, mtof(m), at, dur, (s.lead === 'square' ? 0.04 : 0.08) * lvl, { attack: 0.02, cutoff: s.lead === 'square' ? 3000 : 0 })
   }
   // Call every frame. playing: whether Nico is in a car with the radio on.
-  function tick(playing) {
+  // level and cutoff let the same player sound like a club through a wall.
+  function tick(playing, level = 0.55, cutoff = 5200) {
     if (!init()) return
     const want = playing && on
-    bus.gain.setTargetAtTime(want ? 0.55 : 0, ac.currentTime, want ? 0.25 : 0.08)
+    bus.gain.setTargetAtTime(want ? level : 0, ac.currentTime, want ? 0.25 : 0.08)
+    filter.frequency.setTargetAtTime(cutoff, ac.currentTime, 0.1)
     if (!want) return
     const sd = stepDur(),
       now = ac.currentTime

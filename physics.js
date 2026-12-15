@@ -6,6 +6,7 @@ export const ALL = 127
 export const SAND = -0.18
 
 import { BASIN, MAIN_Z } from './hollow.js'
+import { riverPhysics } from './river.js'
 
 export function createPhysics(ctx) {
   const { solids, trees, lampHeads, edge } = ctx
@@ -95,7 +96,8 @@ export function createPhysics(ctx) {
   // Leave a gap in the west wall for the road to the highlands.
   fixed(-264, 10, -242, 2, 20, 138)
   fixed(-264, 10, -9, 2, 20, 79)
-  fixed(-569.75, -0.83, -60, 307.75, 1, 110, 0, M.ground, G.GROUND)
+  // Verdant Pass: flat ground with a hole for Otter Lake, and walls round the lake trail (river.js).
+  riverPhysics({ fixed, M, G })
   // Pine Hollow: flat ground in the basin past the end of the pass, walled in by the slopes.
   fixed(-1016, -0.83, -70, 139, 1, 118, 0, M.ground, G.GROUND)
   {
