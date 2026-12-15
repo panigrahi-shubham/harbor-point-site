@@ -7,6 +7,8 @@ import { turfIncome } from './turf.js'
 export const HOMES = [
   { id: 'flat', name: 'Harbor Heights flat', price: 1500, door: [-12, -22.53, 0] },
   { id: 'cabin', name: 'Pine Hollow cabin', price: 2500, door: [-983.2, -128, -Math.PI / 2] },
+  // v15: Nico's free safehouse on the seafront, with a wardrobe, a weapon stash and a garage.
+  { id: 'safehouse', name: 'Seafront safehouse', price: 0, door: [-69.7, 19.6, 0], free: true },
 ]
 export const BUSINESSES = [
   { id: 'spray', name: 'Spray & Go', price: 4000, income: 200, sign: [-101, -213] },

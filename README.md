@@ -1,6 +1,17 @@
-# Harbor Point v14.0 · Runs on phones
+# Harbor Point v15.0 · Fists, street life, a safehouse and boats
 
-Open **Harbor-Point-v14.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+Open **Harbor-Point-v15.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+
+## v15: fights, people, a safehouse and boats
+
+- **Fist fighting** (`melee.js`, with fists selected and on foot). Click or F punches: three in a row make a jab, cross and hook, and the hook knocks people down. Q kicks, and a kick after two punches is a spinning roundhouse. Hold C to block: it takes 80% off a hit from the front, and a block raised just before the hit parries it completely. About a quarter of passers-by are tough and fight back; the rest run. Hitting people near the police gets you a star.
+- **Talk to people** (T near someone, then 1 to 6). Chat, ask the way (they point you to the safehouse, gun shop, pier, Lowtide Club, Pine Hollow or Otter Lake and set a map marker), give $20, hire them as backup for $100 (up to two follow you and join your fights; T again lets them go), intimidate, or rob. Tough people don't scare easily.
+- **Seafront safehouse** (free, door on Ocean Drive next to the Lowtide Club). Bed to save and sleep, a wardrobe with six outfits, and a weapon stash: guns you leave there are kept when you are arrested. It has the same 3-car kerbside garage as the other homes.
+- **Boats** (`boats.js`, E at a dock). The Gull 22 speedboat waits at the end of the bathing pier, and the Otter skiff at the jetty on Otter Lake. They ride the sea, the lake and the lower Silverrun River up to the falls, bump off the shore, and you step off onto the dock or the nearest bank. A boat you leave far behind goes back to its dock.
+- **Touch:** Block and Talk buttons on phones.
+- **Fix:** since v9 the rider poses for skiing, the chairlift and bikes weren't being applied (a name clash in game.js). They are now.
+
+Saves from v14 and earlier load as before. The phone preset runs at the same speed as v14 (town 145 ms vs 140 ms, Pine Hollow 67 ms vs 70 ms in the same headless test).
 
 ## v14: built to run on phones
 

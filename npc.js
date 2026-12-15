@@ -67,6 +67,8 @@ export function createNPCs(ctx, phys, rnd) {
       timer: opts.flee ? 3 : 4 + rnd() * 20,
       waveCd: rnd() * 5,
       hp: 30,
+      // v15: about one in four will fight back if Nico starts something.
+      tough: rnd() < 0.27,
       yaw: 0,
       body: null,
       x: 0,
@@ -145,11 +147,122 @@ export function createNPCs(ctx, phys, rnd) {
     const e = new T.Euler().setFromQuaternion(n.from, 'YXZ')
     n.yaw = e.y
     n.y = groundAt(n.x, n.z)
-    // Rejoin the path from wherever the person landed.
+    rejoin(n)
+  }
+  // Pick the path back up from wherever the person is now.
+  function rejoin(n) {
     if (n.path.type === 'col') n.u = clamp(n.z, n.path.min, n.path.max)
     else n.u = clamp(n.x, n.path.min, n.path.max)
     pose(n.path, n.u, P)
     n.off = clamp((n.x - P.x) * -P.dz + (n.z - P.z) * P.dx, -12, 12)
+  }
+  // v15: modes off the path. 'fight' and 'follow' walk to n.goal; 'return' walks back to the
+  // path after being let go; 'cower' stands with hands up. The game sets n.goal each frame.
+  const FREE = new Set(['fight', 'follow', 'return', 'cower'])
+  const isFree = (n) => FREE.has(n.mode)
+  function setMode(n, mode, timer = 6) {
+    if (n.mode === 'rag' || n.mode === 'getup') return false
+    const was = isFree(n)
+    if (!FREE.has(mode) && was) {
+      // Too far from the path to snap back: walk back first.
+      const g = pathPoint(n)
+      if (Math.hypot(g.x - n.x, g.z - n.z) > 3 && mode === 'walk') {
+        n.mode = 'return'
+        n.goal = g
+        return true
+      }
+      rejoin(n)
+    }
+    n.mode = mode
+    n.timer = timer
+    n.windup = 0
+    n.h.torso.rotation.y = 0
+    if (!FREE.has(mode)) n.goal = null
+    return true
+  }
+  function pathPoint(n) {
+    const u = n.path.type === 'col' ? clamp(n.z, n.path.min, n.path.max) : clamp(n.x, n.path.min, n.path.max)
+    pose(n.path, u, P)
+    return { x: P.x, z: P.z }
+  }
+  const eyeA = new T.Vector3(),
+    eyeB = new T.Vector3()
+  function freeStep(n, dt, info) {
+    n.stagger = Math.max(0, (n.stagger || 0) - dt)
+    n.cool = (n.cool || 0) - dt
+    n.strikeT = Math.max(0, (n.strikeT || 0) - dt)
+    let speed = 0
+    const g = n.goal
+    if (n.mode === 'cower') {
+      n.timer -= dt
+      if (n.timer < 0) setMode(n, 'flee', 7)
+    } else if (g && n.stagger <= 0 && !n.windup) {
+      const dx = g.x - n.x,
+        dz = g.z - n.z,
+        d = Math.hypot(dx, dz) || 1
+      const stop = n.mode === 'fight' ? 1.0 : n.mode === 'return' ? 0.5 : 2.2
+      if (d > stop) {
+        speed = d > 7 ? 4.4 : n.mode === 'fight' ? 2.4 : 1.7
+        const stepLen = Math.min(speed * dt, d - stop),
+          nx = n.x + (dx / d) * stepLen,
+          nz = n.z + (dz / d) * stepLen
+        // Walls stop them, and nobody wades out to sea.
+        eyeA.set(n.x, 0.9, n.z)
+        eyeB.set(nx + (dx / d) * 0.4, 0.9, nz + (dz / d) * 0.4)
+        const wet = phys.sandEdge && nx > -262 && nx < 241 && nz > phys.sandEdge(nx) - 1
+        if (!wet && !phys.rayHit(eyeA, eyeB, G.STATIC)) {
+          n.x = nx
+          n.z = nz
+        } else speed = 0
+      } else if (n.mode === 'return') {
+        rejoin(n)
+        n.mode = 'walk'
+        n.timer = 6 + rnd() * 10
+        n.goal = null
+      }
+      n.yaw = yawTo(n.yaw, Math.atan2(dx, dz), Math.min(1, dt * 8))
+      if (n.mode === 'fight' && d < 1.55 && n.cool <= 0) {
+        n.windup = 0.45
+        n.cool = 1.1 + rnd() * 0.8
+      }
+    }
+    if (n.windup > 0) {
+      n.windup -= dt
+      if (n.windup <= 0) {
+        n.windup = 0
+        n.strikeT = 0.22
+        ctx.onStrike?.(n)
+      }
+    }
+    n.y = groundAt(n.x, n.z)
+    n.h.root.position.set(n.x, n.y, n.z)
+    n.h.root.rotation.set(0, n.yaw, 0)
+    n.cur = speed
+    if (info.camDist2(n.x, n.z) > 120 * 120) return
+    animate(n.h, dt, speed, {})
+    const h = n.h
+    h.torso.rotation.y = 0
+    if (n.mode === 'cower') {
+      h.arms[0].rotation.x = h.arms[1].rotation.x = -2.9
+      h.torso.rotation.x = 0.25
+    } else if (n.mode === 'fight') {
+      h.arms[0].rotation.x = h.arms[1].rotation.x = -1.55
+      h.arms[0].rotation.z = 0.45
+      h.arms[1].rotation.z = -0.45
+      if (n.windup > 0) {
+        h.arms[0].rotation.x = -0.9
+        h.arms[0].rotation.z = 0.9
+        h.torso.rotation.y = 0.4
+      } else if (n.strikeT > 0) {
+        h.arms[0].rotation.x = -1.65
+        h.arms[0].rotation.z = 0
+        h.torso.rotation.y = -0.35
+      }
+    }
+    if (n.stagger > 0) {
+      h.torso.rotation.x = -0.4
+      h.head.rotation.x = -0.3
+    }
   }
 
   const tmpV = new T.Vector3()
@@ -206,6 +319,10 @@ export function createNPCs(ctx, phys, rnd) {
       if (hit) {
         const v = hit.body.velocity
         ragdoll(n, v.x * 1.05 + (rnd() - 0.5), 3 + hit.speed * 0.18, v.z * 1.05 + (rnd() - 0.5), hit.body)
+        continue
+      }
+      if (isFree(n)) {
+        freeStep(n, dt, info)
         continue
       }
       if (threat && n.mode !== 'flee') {
@@ -300,9 +417,11 @@ export function createNPCs(ctx, phys, rnd) {
   function shoot(n, dmg, dx, dz) {
     if (n.mode === 'rag' || n.mode === 'getup') return false
     n.hp -= dmg
+    if (isFree(n)) rejoin(n)
     if (n.hp > 0) {
       n.mode = 'flee'
       n.timer = 8
+      n.goal = null
       return false
     }
     ragdoll(n, dx * 2.5, 1.5, dz * 2.5)
@@ -312,7 +431,7 @@ export function createNPCs(ctx, phys, rnd) {
   // Gunfire or an explosion: everyone nearby runs away from it along their path.
   function panic(x, z, r) {
     for (const n of list) {
-      if (n.mode === 'rag' || n.mode === 'getup') continue
+      if (n.mode === 'rag' || n.mode === 'getup' || isFree(n)) continue
       const dx = n.x - x,
         dz = n.z - z
       if (dx * dx + dz * dz > r * r) continue
@@ -321,5 +440,21 @@ export function createNPCs(ctx, phys, rnd) {
       n.dir = dx * n.dx + dz * n.dz >= 0 ? 1 : -1
     }
   }
-  return { list, update, spawnDriver, paths, ragdoll, shoot, panic }
+  // v15: a punch or kick from Nico (or someone fighting for him). Returns 'down', 'hurt' or null.
+  function punch(n, dmg, dx, dz, push = 2, knock = false) {
+    if (n.mode === 'rag' || n.mode === 'getup') return null
+    n.hp -= dmg
+    if (n.hp <= 0 || knock) {
+      const out = n.hp <= 0
+      if (isFree(n)) rejoin(n)
+      ragdoll(n, dx * push, 1.6 + push * 0.25, dz * push)
+      n.timer = out ? 7 + rnd() * 5 : 1.8
+      if (out) n.angry = false
+      return 'down'
+    }
+    n.stagger = 0.35
+    n.windup = 0
+    return 'hurt'
+  }
+  return { list, update, spawnDriver, paths, ragdoll, shoot, panic, punch, setMode, isFree }
 }

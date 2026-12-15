@@ -21,8 +21,9 @@ const skinMat = new T.MeshLambertMaterial({ vertexColors: true })
 const tint = new T.Color()
 // Boxes on one pivot are merged into a single mesh with vertex colours, so a person is
 // seven draw calls instead of twenty.
-function part(parent, c, w, h, d, x, y, z) {
+function part(parent, c, w, h, d, x, y, z, role = null) {
   const g = box.clone().scale(w, h, d).translate(x, y, z)
+  g.userData = { role } // clone() shares userData with the source box, so give each part its own
   tint.set(c)
   const a = new Float32Array(g.attributes.position.count * 3)
   for (let i = 0; i < a.length; i += 3) a.set([tint.r, tint.g, tint.b], i)
@@ -33,6 +34,8 @@ function bake(obj) {
   obj.traverse((o) => {
     if (o.userData.parts) {
       const m = new T.Mesh(mergeGeometries(o.userData.parts), skinMat)
+      // v15: which vertices are which piece of clothing, so outfits can be changed (recolor).
+      m.userData.roles = o.userData.parts.map((g) => [g.userData.role, g.attributes.position.count])
       delete o.userData.parts
       o.add(m)
     }
@@ -52,31 +55,31 @@ export function makeHuman(o) {
   const s = o.scale || 1
   body.scale.setScalar(s)
   const torso = pivot(body, 0, 0.92, 0)
-  part(torso, o.top, 0.44, 0.6, 0.25, 0, 0.3, 0)
-  if (o.shirt) part(torso, o.shirt, 0.16, 0.5, 0.02, 0, 0.32, 0.13)
-  part(torso, o.legs, 0.42, 0.12, 0.24, 0, 0.02, 0)
+  part(torso, o.top, 0.44, 0.6, 0.25, 0, 0.3, 0, 'top')
+  if (o.shirt) part(torso, o.shirt, 0.16, 0.5, 0.02, 0, 0.32, 0.13, 'shirt')
+  part(torso, o.legs, 0.42, 0.12, 0.24, 0, 0.02, 0, 'legs')
   const head = pivot(torso, 0, 0.62, 0)
-  part(head, o.skin, 0.1, 0.08, 0.1, 0, 0.03, 0)
-  part(head, o.skin, 0.25, 0.27, 0.25, 0, 0.2, 0)
-  part(head, o.hair, 0.27, 0.09, 0.27, 0, 0.35, -0.01)
-  part(head, o.hair, 0.27, 0.18, 0.08, 0, 0.25, -0.11)
+  part(head, o.skin, 0.1, 0.08, 0.1, 0, 0.03, 0, 'skin')
+  part(head, o.skin, 0.25, 0.27, 0.25, 0, 0.2, 0, 'skin')
+  part(head, o.hair, 0.27, 0.09, 0.27, 0, 0.35, -0.01, 'hair')
+  part(head, o.hair, 0.27, 0.18, 0.08, 0, 0.25, -0.11, 'hair')
   if (o.glasses) part(head, 0x15181c, 0.22, 0.05, 0.03, 0, 0.23, 0.13)
   else for (let x of [-0.06, 0.06]) part(head, 0x20242a, 0.035, 0.035, 0.02, x, 0.23, 0.126)
   if (o.cap) {
-    part(head, o.cap, 0.28, 0.08, 0.28, 0, 0.36, 0)
-    part(head, o.cap, 0.24, 0.03, 0.14, 0, 0.33, 0.17)
+    part(head, o.cap, 0.28, 0.08, 0.28, 0, 0.36, 0, 'cap')
+    part(head, o.cap, 0.24, 0.03, 0.14, 0, 0.33, 0.17, 'cap')
   }
   const arms = [],
     legs = []
   for (let side of [-1, 1]) {
     const a = pivot(torso, side * 0.29, 0.56, 0)
-    part(a, o.top, 0.13, 0.36, 0.15, 0, -0.16, 0)
-    part(a, o.sleeve || o.top, 0.12, 0.24, 0.14, 0, -0.43, 0)
-    part(a, o.skin, 0.1, 0.1, 0.11, 0, -0.6, 0)
+    part(a, o.top, 0.13, 0.36, 0.15, 0, -0.16, 0, 'top')
+    part(a, o.sleeve || o.top, 0.12, 0.24, 0.14, 0, -0.43, 0, 'sleeve')
+    part(a, o.skin, 0.1, 0.1, 0.11, 0, -0.6, 0, 'skin')
     arms.push(a)
     const l = pivot(body, side * 0.11, 0.92, 0)
-    part(l, o.legs, 0.18, 0.86, 0.2, 0, -0.45, 0)
-    part(l, o.shoes, 0.19, 0.08, 0.3, 0, -0.88, 0.04)
+    part(l, o.legs, 0.18, 0.86, 0.2, 0, -0.45, 0, 'legs')
+    part(l, o.shoes, 0.19, 0.08, 0.3, 0, -0.88, 0.04, 'shoes')
     legs.push(l)
   }
   bake(root)
@@ -187,6 +190,34 @@ export function skiGear(h) {
 
 // Fixed poses: skiing (a crouch; lean is -1..1 into a turn, push poles when poling),
 // sitting on the chairlift, and riding a motorbike or pedalling a bicycle.
+// v15: re-dye a person's clothes (and hair) without rebuilding them. look: same keys as makeHuman.
+export function recolor(h, look) {
+  h.root.traverse((m) => {
+    const roles = m.userData.roles
+    if (!roles) return
+    const col = m.geometry.attributes.color
+    let i = 0
+    for (const [role, n] of roles) {
+      const hex = role === 'sleeve' ? (look.sleeve ?? look.top) : role ? look[role] : undefined
+      if (hex !== undefined) {
+        tint.set(hex)
+        for (let k = i; k < i + n; k++) col.setXYZ(k, tint.r, tint.g, tint.b)
+      }
+      i += n
+    }
+    col.needsUpdate = true
+  })
+}
+// Nico's wardrobe at the safehouse. The first is his usual jacket.
+export const OUTFITS = [
+  { name: 'Harbor jacket' },
+  { name: 'Dock worker', top: 0x9c5a2a, shirt: 0xe8e0cc, legs: 0x2f3b52, shoes: 0x3a2a1c, sleeve: 0x9c5a2a },
+  { name: 'Night out', top: 0x16161a, shirt: 0x8a1f2b, legs: 0x16161a, shoes: 0x0c0c0e, sleeve: 0x16161a },
+  { name: 'Beach day', top: 0xf0c75a, shirt: 0xffffff, legs: 0x5d8fb5, shoes: 0xece8e0, sleeve: 0xc68e6a },
+  { name: 'Mountain shell', top: 0xc23b2a, shirt: 0x2a2a2a, legs: 0x3a4030, shoes: 0x4a3626, sleeve: 0xc23b2a },
+  { name: 'Low profile', top: 0x4b5258, shirt: 0x2b2f33, legs: 0x23262a, shoes: 0x111111, sleeve: 0x4b5258 },
+]
+
 export function pose(h, kind, dt, o = {}) {
   h.arms[0].rotation.z = h.arms[1].rotation.z = 0
   h.head.rotation.x = 0

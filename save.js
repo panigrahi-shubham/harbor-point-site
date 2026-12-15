@@ -9,7 +9,6 @@ export function fresh() {
     best: {},
     weapons: {},
     stats: { arrests: 0, knockouts: 0, earned: 0 },
-    owned: {},
     garage: [],
     day: 0,
     skiBest: 0,
@@ -17,6 +16,9 @@ export function fresh() {
     radio: 0,
     seen: '',
     found: {},
+    outfit: 0,
+    stash: {},
+    owned: { safehouse: true },
   }
 }
 
@@ -33,7 +35,8 @@ export function load(storage = globalThis.localStorage) {
       weapons: s.weapons && typeof s.weapons === 'object' ? s.weapons : {},
       stats: { ...f.stats, ...(s.stats || {}) },
       // v8: property, the garage and the day count. Older saves start with none.
-      owned: s.owned && typeof s.owned === 'object' ? s.owned : {},
+      // v15: everyone has the free safehouse, old saves included.
+      owned: { ...(s.owned && typeof s.owned === 'object' ? s.owned : {}), safehouse: true },
       garage: Array.isArray(s.garage) ? s.garage.filter((c) => c && typeof c.home === 'string') : [],
       day: Number.isFinite(s.day) ? s.day : 0,
       // v9: best time down the ski run.
@@ -44,6 +47,9 @@ export function load(storage = globalThis.localStorage) {
       // v11: the uncovered world map (base64 bits) and the places found.
       seen: typeof s.seen === 'string' && /^[A-Za-z0-9+/=]*$/.test(s.seen) ? s.seen : '',
       found: s.found && typeof s.found === 'object' && !Array.isArray(s.found) ? s.found : {},
+      // v15: the wardrobe outfit and the safehouse weapon stash ({ pistol: rounds }).
+      outfit: Number.isInteger(s.outfit) && s.outfit >= 0 ? s.outfit : 0,
+      stash: s.stash && typeof s.stash === 'object' && !Array.isArray(s.stash) ? s.stash : {},
     }
   } catch {
     return fresh()

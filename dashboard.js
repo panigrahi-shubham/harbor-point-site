@@ -279,7 +279,7 @@ export function dashboard({ $, shore, streets, rows }) {
                   : 'Harbor Heights'
     const name = inGame ? district : 'Harbor Point'
     if ($('#district').textContent !== name) $('#district').textContent = name
-    $('#sub').textContent = inGame ? (car ? (J.car.bike === 'cycle' ? 'Cycling' : J.car.bike ? 'Riding' : 'Driving') : J.ski ? (J.ski.phase === 'lift' ? 'Chairlift' : 'Skiing') : J.inWater ? 'Swimming' : 'On foot') : 'Free roam'
+    $('#sub').textContent = inGame ? (car ? (J.car.bike === 'cycle' ? 'Cycling' : J.car.bike ? 'Riding' : 'Driving') : J.boat ? 'Boating' : J.ski ? (J.ski.phase === 'lift' ? 'Chairlift' : 'Skiing') : J.inWater ? 'Swimming' : 'On foot') : 'Free roam'
     if (inGame && (t - last > 0.045 || paused)) {
       map(p, cam, cars, blips, t)
       last = t

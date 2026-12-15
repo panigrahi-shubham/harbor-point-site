@@ -45,6 +45,10 @@ import { createBirds } from './birds.js'
 import { KINDS, kindOf, createWheels } from './models.js'
 import { pineDetail } from './scenery.js'
 import { createStreaming, createFarCars, createGraphics, PRESETS } from './graphics.js'
+import { createStreetLife } from './streetlife.js'
+import { poseFight, unposeFight } from './melee.js'
+import { createBoats, KINDS as BOATS, DOCKS } from './boats.js'
+import { recolor, OUTFITS } from './people.js'
 
 const PI = Math.PI
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -182,7 +186,7 @@ export function startGame(ctx) {
     })
   }
   const crashQueue = new Set()
-  function pose(c, u) {
+  function lanePose(c, u) {
     if (c.type === 'coast') {
       const x = (((u % 395) + 395) % 395) - 211,
         t = tangent(x)
@@ -204,7 +208,7 @@ export function startGame(ctx) {
   }
   function toTraffic(c) {
     const b = c.body,
-      [x, z, yaw] = pose(c, c.u)
+      [x, z, yaw] = lanePose(c, c.u)
     b.type = C.Body.KINEMATIC
     b.mass = 0
     b.updateMassProperties()
@@ -318,7 +322,7 @@ export function startGame(ctx) {
       if (c.state === null) {
         // Move the body now too, so a car spawned here this frame never overlaps it.
         c.u += c.s * (r * 2 + 30)
-        const [px, pz, yaw] = pose(c, c.u)
+        const [px, pz, yaw] = lanePose(c, c.u)
         c.body.position.set(px, 0.15 + COM, pz)
         c.body.quaternion.setFromAxisAngle(Yc, yaw)
       } else if (c.temp) removeCar(c)
@@ -381,6 +385,8 @@ export function startGame(ctx) {
             2,
           )
       },
+      // v15: someone fighting lands (or throws) a punch.
+      onStrike: (n) => streetlife.strike(n),
       onHit: (n, by) => {
         if (mode !== 'play' || !J.car || by !== J.car.body) return
         toast('Ouch! Watch the pavement, Nico.', 2)
@@ -588,6 +594,9 @@ export function startGame(ctx) {
   const effects = createEffects(scene, cam, renderer)
   const roads = buildRoads()
   const save = Save.load()
+  // v15: the outfit picked at the safehouse wardrobe.
+  const wearOutfit = () => recolor(hero, { ...HERO, ...(OUTFITS[save.outfit] || OUTFITS[0]) })
+  wearOutfit()
   radio.set(save.radio >= 0, Math.max(0, save.radio))
   const arsenal = createArsenal(save.weapons)
   const persist = () => {
@@ -739,6 +748,7 @@ export function startGame(ctx) {
     const at = d.kind === 'arrest' ? STATION : HOSPITAL
     if (J.car) exitCar()
     if (J.ski) endSki()
+    if (J.boat) exitBoat()
     const before = J.car ? null : jb.position.clone()
     jb.position.set(at.x, 0.3, at.z)
     jb.velocity.setZero()
@@ -1085,9 +1095,14 @@ export function startGame(ctx) {
       }
     }
   }
+  let firePrev = false
   function combatTick(dt) {
     arsenal.update(dt)
     const wantFire = mouseFire || held('KeyF') || touch.fire
+    // v15: with fists, each press of fire throws a punch; hold C (or the Block button) to block.
+    if (wantFire && !firePrev && !arsenal.armed && !shopOpen) streetlife.swing('punch')
+    firePrev = wantFire
+    streetlife.tick(dt, held('KeyC') || touch.block)
     // Drive-by: with a gun selected you can shoot from a car or a bike too.
     if (wantFire && arsenal.armed && !J.ski && !(J.car && J.car.hp <= 0) && playing() && !shopOpen) {
       const r = arsenal.trigger()
@@ -1336,11 +1351,20 @@ export function startGame(ctx) {
   }
   // T: Nico strikes up a conversation with the nearest person.
   function chat() {
-    if (J.car || inside || J.ski) return false
-    const n = nearPed(3.2)
+    if (J.car || inside || J.ski || J.boat) return false
+    // v15: T opens a menu of things to do with the person (streetlife.js).
+    if (streetlife.menuOpen) {
+      streetlife.close()
+      return true
+    }
+    const n = nearPed(3.2) || npcs.list.find((p) => p.follower && Math.hypot(p.x - jb.position.x, p.z - jb.position.z) < 3.2)
     if (!n) {
       toast('Nobody close enough to talk to.', 1.4)
       return false
+    }
+    if (n.mode !== 'fight') {
+      streetlife.open(n)
+      return true
     }
     n.mode = 'wave'
     n.timer = 5
@@ -1350,6 +1374,34 @@ export function startGame(ctx) {
     talk.play([['nico', pedLine('ask', rnd)], [pedVoice(n), pedLine('answer', rnd)]], { channel: 'street' })
     return true
   }
+  // v15: fist fights, the T menu and hired backup.
+  let waypoint = null
+  const streetlife = createStreetLife({
+    $,
+    J,
+    jb,
+    hero,
+    npcs,
+    actors,
+    save,
+    toast,
+    talk,
+    rnd,
+    audio,
+    fx,
+    playing: () => playing(),
+    inside: () => inside,
+    armed: () => arsenal.armed,
+    policeNear,
+    crime,
+    hurt,
+    pedVoice,
+    persist,
+    kickThings: () => kickThings(),
+    charge: (n) => Save.charge(save, n),
+    earn: (n) => Save.earn(save, n),
+    setWaypoint: (w) => (waypoint = { ...w, until: clock + 90 }),
+  })
   function streetTalk() {
     const me = J.car?.body.position || jb.position
     const ctxLine = { night: env.state.night > 0.5, weather: env.state.weather, hollow: me.x < -879, stars: wanted.stars }
@@ -1575,6 +1627,14 @@ export function startGame(ctx) {
       audio.sfx('buy')
       return toast('Pie and coffee. Health restored for $15.', 2.4)
     }
+    if (spot.id === 'wardrobe') {
+      save.outfit = ((save.outfit || 0) + 1) % OUTFITS.length
+      wearOutfit()
+      persist()
+      audio.door()
+      return toast('Outfit: ' + OUTFITS[save.outfit].name + '. E again for the next one.', 2.4)
+    }
+    if (spot.id === 'stash') return useStash()
     if (spot.id === 'sleep') {
       const h = env.state.hour
       env.setHour(7)
@@ -1585,6 +1645,26 @@ export function startGame(ctx) {
       fadeFlash()
       return toast('You slept until 07:00. Game saved.', 3)
     }
+  }
+  // v15: the safehouse weapon stash. Guns left here are safe if Nico is arrested.
+  // With guns on him he puts them all away; with empty hands he takes them all out.
+  function useStash() {
+    const names = (o) => Object.entries(o).map(([id, n]) => WEAPONS[id].name + ' (' + n + ')').join(', ')
+    const carried = { ...arsenal.owned }
+    if (Object.keys(carried).length) {
+      for (const [id, n] of Object.entries(carried)) save.stash[id] = (save.stash[id] || 0) + n
+      arsenal.confiscate()
+      persist()
+      audio.sfx('reload')
+      return toast('Stashed: ' + names(carried) + '. Safe from the police. E again to take them out.', 3.2)
+    }
+    if (!Object.keys(save.stash).length) return toast('The stash is empty. Guns you put here are safe if you get arrested.', 3)
+    const out = { ...save.stash }
+    for (const [id, n] of Object.entries(out)) arsenal.give(id, n)
+    save.stash = {}
+    persist()
+    audio.sfx('reload')
+    return toast('Took out: ' + names(out) + '.', 2.6)
   }
   // Each morning at 06:00 the businesses you own pay out.
   function checkPayday(prev) {
@@ -1924,6 +2004,11 @@ export function startGame(ctx) {
   // E does whatever is nearest: a counter, a door, a sign, the garage, or a car.
   function interact() {
     if (J.ski) return skiInteract()
+    if (J.boat) return exitBoat()
+    if (!J.car && !inside && playing()) {
+      const b = boats.near(jb.position.x, jb.position.z)
+      if (b && !nearSpot()) return enterBoat(b)
+    }
     if (!playing()) return toggleCar()
     const spot = nearSpot()
     if (spot) return useSpot(spot)
@@ -1985,6 +2070,9 @@ export function startGame(ctx) {
       if (a.team === 'police' && a.mode !== 'down') blips.push({ x: a.x, z: a.z, color: '#6b9bff', kind: 'next', edge: false })
     blips.push({ x: CLUB_DOOR.x, z: CLUB_DOOR.z, label: '♪', color: clubOpen(env.state.hour) ? '#c58bff' : '#7d6a99', edge: false })
     blips.push({ ...HOSPITAL, edge: false }, { ...STATION, edge: false }, { ...GUNSHOP, edge: false }, { ...RESPRAY, edge: false })
+    for (const d of DOCKS) blips.push({ x: d.board[0], z: d.board[1], label: '⚓', color: '#7fd6ff', edge: false })
+    if (waypoint && clock < waypoint.until) blips.push({ x: waypoint.x, z: waypoint.z, color: '#ffe075', kind: 'next', edge: true })
+    else waypoint = null
     if (inside) {
       // Indoors, the only markers are the counters and the way out.
       const marks = inside.spots.map((s) => ({ x: s.wx, z: s.wz, y: 0.17, r: 0.5, h: 0.7, color: s.id === 'exit' ? 0x4f86a8 : 0xa8862a }))
@@ -2159,6 +2247,11 @@ export function startGame(ctx) {
         else if ('12345'.includes(k)) buy(+k - 1)
         return
       }
+      if (streetlife.menuOpen) {
+        if (e.code === 'Escape') streetlife.close()
+        else if ('123456'.includes(k)) streetlife.choose(+k - 1)
+        return
+      }
       if (e.code === 'Escape') setMode('explore')
       if (k === '1') arsenal.select('fists')
       if (k === '2' && !arsenal.select('pistol') && !arsenal.has('pistol')) toast('No pistol yet. Visit the gun shop (G on the map).', 2)
@@ -2183,7 +2276,7 @@ export function startGame(ctx) {
   })
   window.addEventListener('keyup', (e) => keys.delete(e.code))
   window.addEventListener('blur', () => keys.clear())
-  const touch = { x: 0, y: 0, run: false, jump: false }
+  const touch = { x: 0, y: 0, run: false, jump: false, block: false }
   const held = (...codes) => codes.some((c) => keys.has(c))
   const axis = () => {
     let x = (held('KeyD', 'ArrowRight') ? 1 : 0) - (held('KeyA', 'ArrowLeft') ? 1 : 0) + touch.x
@@ -2276,6 +2369,7 @@ export function startGame(ctx) {
     }
   }
   function headPos(out) {
+    if (J.boat) return out.set(J.boat.x, J.boat.y + 1.7, J.boat.z)
     if (J.car) {
       const p = J.car.body.position
       return out.set(p.x, p.y + 0.9, p.z)
@@ -2480,6 +2574,95 @@ export function startGame(ctx) {
     playLimits()
     if (speed > 8) toast('Nico bails out!', 1.6)
   }
+  // ---------- v15: boats (boats.js) ----------
+  // The sea: south of the beach in town, and all of the bay east of the boardwalk, minus the piers.
+  const seaAt = (x, z) => {
+    if (x < -262 || x > 700 || z > 600) return false
+    if (x <= 241) return z > phys.sandEdge(x) + 1.5
+    if (z < -330) return false
+    if (x < 281 && z > -190 && z < -176) return false // the bathing pier
+    if (x > 271.5 && x < 280.5 && z > -202 && z < -164) return false // its T-head
+    return true
+  }
+  const boats = createBoats({ scene, seaAt })
+  const boatSeat = new T.Vector3()
+  function enterBoat(b) {
+    if (missions.view()?.noBoats) return
+    J.boat = b
+    world.removeBody(jb)
+    jb.velocity.setZero()
+    J.inWater = false
+    hero.shadow.visible = false
+    streetlife.close()
+    audio.door()
+    toast(BOATS[b.kind].name + '. W/S throttle, A/D steer. E to get off at a dock or the shore.', 3.6)
+  }
+  function exitBoat() {
+    const b = J.boat
+    J.boat = null
+    const k = BOATS[b.kind]
+    // At a dock, step onto it; by a shore, wade out; otherwise into the water beside the boat.
+    const atDock = Math.hypot(b.x - b.dock.x, b.z - b.dock.z) < 9
+    let x = b.x + Math.cos(b.yaw) * (k.beam / 2 + 1.1),
+      z = b.z - Math.sin(b.yaw) * (k.beam / 2 + 1.1),
+      y = -1
+    if (atDock) {
+      ;[x, z] = b.dock.board
+      y = (phys.groundBelow(x, 3, z, 5, G.GROUND) ?? 0.2) + 0.1
+      b.speed = 0
+    } else {
+      // Look beside the boat, then ahead of the bow, for dry ground within a few strides.
+      const fx = Math.sin(b.yaw),
+        fz = Math.cos(b.yaw),
+        sx = Math.cos(b.yaw),
+        sz = -Math.sin(b.yaw)
+      const tries = []
+      for (const side of [1, -1]) tries.push([sx * side * (k.beam / 2 + 1.4), sz * side * (k.beam / 2 + 1.4)])
+      for (let d = k.len / 2 + 1; d <= k.len / 2 + 8; d += 1.5) tries.push([fx * d, fz * d])
+      for (const side of [1, -1]) for (const d of [3, 5, 7]) tries.push([sx * side * d, sz * side * d])
+      for (const [ox, oz] of tries) {
+        const tx = b.x + ox,
+          tz = b.z + oz
+        const gy = phys.groundBelow(tx, 3, tz, 5, G.GROUND)
+        if (gy !== null && gy > -0.5) {
+          x = tx
+          z = tz
+          y = gy + 0.1
+          break
+        }
+      }
+    }
+    jb.position.set(x, y, z)
+    jb.velocity.set(0, 0, 0)
+    world.addBody(jb)
+    J.yaw = b.yaw
+    hero.root.rotation.set(0, J.yaw, 0)
+    hero.body.rotation.z = 0
+    audio.door()
+  }
+  function boatTick(dt) {
+    const b = J.boat
+    const [ax, ay] = playing() ? axis() : [0, 0]
+    const hit = boats.step(b, { throttle: ay, steer: ax }, dt)
+    if (hit > 7) {
+      fx.bump(Math.min(0.8, hit / 20))
+      if (hit > 12) hurt(Math.min(20, (hit - 10) * 2))
+      toast('Bump!', 0.8)
+    }
+    jb.position.set(b.x, b.y + 0.2, b.z)
+    J.yaw = b.yaw
+    J.speed = Math.abs(b.speed)
+  }
+  function boatPose(dt) {
+    const b = J.boat,
+      k = BOATS[b.kind]
+    boatSeat.set(0, 0.42, -k.len * 0.18 + 0.1).applyEuler(b.mesh.rotation).add(b.mesh.position)
+    hero.root.position.copy(boatSeat)
+    hero.root.rotation.set(-b.pitch, b.yaw, b.roll, 'YXZ')
+    pose(hero, 'chair', dt)
+    // Hands on the wheel (speedboat) or the tiller (skiff).
+    hero.arms[0].rotation.x = hero.arms[1].rotation.x = -1.2
+  }
   function throwRider(c, v) {
     const bv = c.body.velocity.clone()
     exitCar()
@@ -2490,10 +2673,16 @@ export function startGame(ctx) {
     fx.bump(0.9)
     toast('Nico is thrown off the ' + (c.bike === 'cycle' ? 'bicycle' : 'bike') + '!', 2)
   }
+  // Q: with fists out, a fighting kick (streetlife.js); with a gun out, the old shove kick.
   function kick() {
-    if (J.car || J.kick > 0) return
+    if (J.car || J.boat || J.kick > 0) return
+    if (!arsenal.armed && streetlife.swing('kick')) return
     J.kick = 0.35
     audio.kick()
+    kickThings()
+  }
+  // Kick whatever is in front: balls, bins and cones fly, cars get a dent.
+  function kickThings() {
     const fx = Math.sin(J.yaw),
       fz = Math.cos(J.yaw)
     let hit = 0
@@ -2555,9 +2744,9 @@ export function startGame(ctx) {
     for (let c of traffic) {
       if (c.state) continue
       const b = c.body,
-        [x0, z0] = pose(c, c.u)
+        [x0, z0] = lanePose(c, c.u)
       c.u += c.s * c.speed * dt * (c.type === 'coast' ? Math.cos(tangent(x0)) : 1)
-      const [x1, z1, yaw] = pose(c, c.u)
+      const [x1, z1, yaw] = lanePose(c, c.u)
       if (Math.abs(x1 - x0) > 20) {
         b.position.set(x1, 0.15 + COM, z1)
         b.velocity.set(Math.cos(yaw) * c.speed, 0, -Math.sin(yaw) * c.speed)
@@ -2570,6 +2759,7 @@ export function startGame(ctx) {
     }
     if (J.car) driveCar(J.car, dt)
     else if (J.ski) skiTick(dt)
+    else if (J.boat) boatTick(dt)
     else walkHero(dt)
     // Bikes stay upright: keep only their heading.
     for (const c of cars) {
@@ -2641,7 +2831,7 @@ export function startGame(ctx) {
       mz /= ml
     }
     const run = held('ShiftLeft', 'ShiftRight') || touch.run
-    const top = J.inWater ? 1.7 : run ? 6.4 : 2.6
+    const top = (J.inWater ? 1.7 : run ? 6.4 : 2.6) * streetlife.slow
     const acc = J.grounded || J.inWater ? 16 : 3.5
     v.x += clamp(mx * top - v.x, -acc * dt, acc * dt)
     v.z += clamp(mz * top - v.z, -acc * dt, acc * dt)
@@ -2841,7 +3031,9 @@ export function startGame(ctx) {
       }
     }
     // Nico
+    boats.update(paused ? 0 : dt, J.boat, J.car ? J.car.body.position : jb.position)
     if (J.ski) skiPose(dt)
+    else if (J.boat) boatPose(dt)
     else if (!J.car) {
       hero.root.position.set(jb.position.x, jb.position.y, jb.position.z)
       const sp = Math.hypot(jb.velocity.x, jb.velocity.z)
@@ -2855,6 +3047,7 @@ export function startGame(ctx) {
         hero.root.position.y += 0.25
       } else hero.root.rotation.x = 0
       if (J.dancing && (sp > 0.6 || !inside)) J.dancing = 0
+      unposeFight(hero)
       if (J.dancing) danceTick()
       else
         animate(hero, paused ? 0 : dt, J.down ? 0 : sp, {
@@ -2871,6 +3064,7 @@ export function startGame(ctx) {
         J.yaw = Math.atan2(controls.target.x - cam.position.x, controls.target.z - cam.position.z)
         hero.root.rotation.y = J.yaw
       }
+      if (!arsenal.armed && !J.down && !J.inWater) poseFight(hero, streetlife.fighter)
       hero.shadow.position.y = J.groundY - jb.position.y + 0.04
       hero.shadow.visible = !J.inWater && jb.position.y - J.groundY < 4
     }
@@ -2910,9 +3104,14 @@ export function startGame(ctx) {
       clubRadio.tick(!paused && (inClub || near), inClub ? 0.6 : 0.5 * (1 - dClub / 45), inClub ? 6000 : 320)
     }
     nightlife.update(paused ? 0 : dt, { lights, hour: env.state.hour, camPos: cam.position })
+    // A boat uses the engine sound: revs from its speed, no tyre slip.
+    const boatCar = J.boat && {
+      vf: J.boat.speed * 1.6,
+      body: { velocity: { x: Math.sin(J.boat.yaw) * J.boat.speed * 1.6, z: Math.cos(J.boat.yaw) * J.boat.speed * 1.6 } },
+    }
     audio.tick(
       dt,
-      J,
+      boatCar ? { ...J, car: boatCar } : J,
       env,
       mode === 'play',
       paused,
@@ -2955,6 +3154,13 @@ export function startGame(ctx) {
           dd = Math.atan2(Math.sin(dd), Math.cos(dd))
           camOff.applyAxisAngle(tmpV.set(0, 1, 0), dd * Math.min(1, dt * 2.6))
         }
+      }
+      if (J.boat && clock - lastTouch > 1.4 && Math.abs(J.boat.speed) > 2) {
+        const want = Math.atan2(-Math.sin(J.boat.yaw) * Math.sign(J.boat.speed), -Math.cos(J.boat.yaw) * Math.sign(J.boat.speed)),
+          cur = Math.atan2(camOff.x, camOff.z)
+        let dd = want - cur
+        dd = Math.atan2(Math.sin(dd), Math.cos(dd))
+        camOff.applyAxisAngle(tmpV.set(0, 1, 0), dd * Math.min(1, dt * 2.2))
       }
       if (J.car && clock - lastTouch > 1.4) {
         const h = hazardFor(J.car)
@@ -3061,7 +3267,8 @@ export function startGame(ctx) {
     const wxText = (env.state.auto ? 'Auto · ' : '') + env.state.weather
     if ($('#wxname').textContent !== wxText) syncWeatherButtons()
     if (document.activeElement !== $('#time')) $('#time').value = hr.toFixed(2)
-    $('#speedo').classList.toggle('on', !!J.car && mode === 'play')
+    $('#speedo').classList.toggle('on', (!!J.car || !!J.boat) && mode === 'play')
+    if (J.boat) $('#kmh').textContent = String(Math.round(Math.abs(J.boat.speed) * 3.6)).padStart(2, '0')
     if (J.car) $('#kmh').textContent = String(Math.round(Math.abs(J.car.vf || 0) * 3.6)).padStart(2, '0')
     let prompt = ''
     if (mode === 'play' && !flight) {
@@ -3070,12 +3277,18 @@ export function startGame(ctx) {
         J.car.body.quaternion.vmult(new C.Vec3(0, 1, 0), up)
         prompt = up.y < 0.4 ? 'Upside down. Press R to flip the car' : J.car.hp <= 0 ? 'The car is on fire! Press E to get out' : ''
       } else if (J.ski) prompt = skiPrompt()
+      else if (J.boat) prompt = Math.hypot(J.boat.x - J.boat.dock.x, J.boat.z - J.boat.dock.z) < 9 ? 'E to get off at the dock' : ''
+      else if (J.inWater && boats.near(jb.position.x, jb.position.z)) prompt = 'E to climb into the boat'
       else if (J.inWater) prompt = 'Swimming. Head back to the beach'
       else {
         prompt = propertyPrompt()
         const c = !prompt && !inside && nearestCar()
         if (c) prompt = c.bike ? 'E to ride the ' + BIKES[c.bike].name + (c.garage ? ' (yours)' : '') : c.state === null ? 'E to take this car' : c.garage ? 'E to take your car' : 'E to drive'
         if (!prompt && nearLift()) prompt = 'E to ride the chairlift up ' + PEAK
+        if (!prompt && !inside) {
+          const b = boats.near(jb.position.x, jb.position.z)
+          if (b) prompt = 'E to take the ' + BOATS[b.kind].name
+        }
         if (!prompt) prompt = turfPrompt()
       }
       if (J.car && !prompt) prompt = propertyPrompt()
@@ -3317,6 +3530,12 @@ export function startGame(ctx) {
   }
   $('#tfire').onpointerup = $('#tfire').onpointercancel = () => (touch.fire = false)
   $('#tgun').onclick = () => arsenal.cycle()
+  $('#tblock').onpointerdown = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    touch.block = true
+  }
+  $('#tblock').onpointerup = $('#tblock').onpointercancel = () => (touch.block = false)
+  $('#ttalk').onclick = () => chat()
   $('#tcar').onclick = () => interact()
   $('#tkick').onclick = kick
 
@@ -3351,6 +3570,7 @@ export function startGame(ctx) {
     renderer,
     graphics,
     streaming,
+    hero,
     farCars,
     audio,
     fx,
@@ -3398,6 +3618,13 @@ export function startGame(ctx) {
     peak: { nearest: pisteNearest, along: pisteAlong },
     heli,
     radio,
+    streetlife,
+    boats,
+    enterBoat,
+    exitBoat,
+    get waypoint() {
+      return waypoint
+    },
     createRadio,
     clubRadio,
     fog,

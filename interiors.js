@@ -66,6 +66,7 @@ export const ROOMS = {
   motors: { name: 'Hollow Motors', w: 20, d: 14, h: 5, floor: 'tile', wall: 0xeef0f2, trim: 0x355f8a },
   flat: { name: 'Your flat', w: 12, d: 10, h: 3.4, floor: 'wood', wall: 0xd8d0c0, trim: 0x8a6a4c },
   cabin: { name: 'Your cabin', w: 12, d: 10, h: 3.6, floor: 'wood', wall: 0xa47c56, trim: 0x5a4030 },
+  safehouse: { name: 'Your safehouse', w: 14, d: 11, h: 3.5, floor: 'wood', wall: 0x5f6e74, trim: 0x2f3a40 },
   club: { name: 'Lowtide Club', w: 22, d: 16, h: 5, floor: 'club', wall: 0x1c1830, trim: 0x7a3cff },
 }
 
@@ -199,6 +200,21 @@ export function buildInteriors({ scene, phys, vehicle, carMat }) {
       solid(w / 2 - 0.5, FLOOR_Y + 0.5, -1.5, 0.9, 1, 4, 0xd8d4c8)
       solid(-w / 2 + 0.5, FLOOR_Y + 1, 2.5, 0.8, 2, 2, 0x6d5641)
       spots.push({ id: 'sleep', x: -3.8, z: -1.2, label: 'sleep until morning and save' })
+      if (id === 'safehouse') {
+        // v15: a wardrobe by the door and a steel weapon locker on the back wall.
+        solid(w / 2 - 0.45, FLOOR_Y + 1.1, 3, 0.8, 2.2, 1.8, 0x5a4636)
+        box(w / 2 - 0.86, FLOOR_Y + 1.1, 3, 0.03, 2, 0.02, 0x2b2118)
+        box(w / 2 - 0.88, FLOOR_Y + 1.15, 2.75, 0.04, 0.25, 0.05, 0xc9a63c)
+        box(w / 2 - 0.88, FLOOR_Y + 1.15, 3.25, 0.04, 0.25, 0.05, 0xc9a63c)
+        spots.push({ id: 'wardrobe', x: w / 2 - 1.5, z: 3, label: 'change clothes' })
+        solid(-1.6, FLOOR_Y + 1, -d / 2 + 0.4, 1.8, 2, 0.6, 0x3a4048)
+        box(-1.6, FLOOR_Y + 1, -d / 2 + 0.71, 0.04, 1.9, 0.02, 0x23272c)
+        box(-1.6, FLOOR_Y + 1.95, -d / 2 + 0.72, 1.6, 0.05, 0.02, 0x7ddc7a, glow)
+        spots.push({ id: 'stash', x: -1.6, z: -d / 2 + 1.4, label: 'open the weapon stash' })
+        // A map of the coast pinned up beside the locker.
+        box(-4.2, FLOOR_Y + 1.6, -d / 2 + 0.03, 1.6, 1.1, 0.03, 0xd9cfa8)
+        box(-4.5, FLOOR_Y + 1.5, -d / 2 + 0.05, 0.7, 0.5, 0.02, 0x5d8fb5)
+      }
     }
     spots.push({ id: 'exit', x: 0, z: d / 2 - 0.6, label: 'go outside' })
 

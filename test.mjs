@@ -369,7 +369,7 @@ console.log('Pine Hollow passed.')
   const P = await import('./property.js')
   const old = new Map([[Save.SAVE_KEY, JSON.stringify({ cash: 5000, done: { mountain: true }, weapons: { pistol: 10 }, stats: {} })]])
   const s = Save.load({ getItem: (k) => old.get(k) })
-  assert.deepEqual(s.owned, {})
+  assert.deepEqual(s.owned, { safehouse: true }, 'v15: every save has the free safehouse')
   assert.deepEqual(s.garage, [])
   assert.equal(s.day, 0)
   assert.equal(s.done.mountain, true)
@@ -387,6 +387,7 @@ console.log('Pine Hollow passed.')
   // The showroom delivers to the flat's garage, which holds three cars.
   s.cash = 100000
   for (let i = 0; i < 3; i++) assert.equal(P.buyCar(s, 'coupe').home.id, 'flat')
+  for (let i = 0; i < 3; i++) assert.equal(P.buyCar(s, 'coupe').home.id, 'safehouse', 'then the safehouse garage')
   assert.equal(P.buyCar(s, 'sport').home, null, 'garage full: parked outside')
   assert.ok(P.storeCar(s, 'flat', { paint: 1 }).includes('full'))
   assert.equal(P.takeCar(s, 'flat', 0).model, 'coupe')
@@ -400,7 +401,7 @@ console.log('Pine Hollow passed.')
   Save.store(s, { setItem: (k, v) => mem.set(k, v) })
   const back = Save.load({ getItem: (k) => mem.get(k) })
   assert.deepEqual(back.owned, s.owned)
-  assert.equal(back.garage.length, 3)
+  assert.equal(back.garage.length, 6)
 }
 console.log('Property, income, garage and old-save loading passed.')
 {
@@ -798,3 +799,54 @@ console.log('Vehicle and pine models passed.')
   assert.equal(fc.meshes.car.count, 0, 'the car 4,850 m away is past the draw distance')
 }
 console.log('Streaming, level of detail and graphics presets passed.')
+
+// v15: fists (combos, blocking) and boats (water test, shore bumps).
+{
+  const Me = await import('./melee.js')
+  const f = Me.createFighter()
+  const run = (s) => {
+    let landed = null
+    for (let t = 0; t < s && f.move; t += 1 / 60) landed = Me.step(f, 1 / 60) || landed
+    return landed
+  }
+  assert.equal(Me.attack(f, 'punch'), 'jab')
+  assert.equal(run(1), 'jab')
+  assert.equal(Me.attack(f, 'punch'), 'cross')
+  run(1)
+  assert.equal(Me.attack(f, 'kick'), 'roundhouse', 'two punches then a kick is the roundhouse')
+  run(1)
+  for (let t = 0; t < 1; t += 1 / 60) Me.step(f, 1 / 60) // wait out the combo window
+  assert.equal(Me.attack(f, 'punch'), 'jab', 'the chain resets after a pause')
+  run(1)
+  // Blocking: a fresh block parries, a held one soaks 80%, a hit from behind gets through.
+  const g = Me.createFighter()
+  Me.step(g, 0.1, true)
+  assert.deepEqual(Me.takeHit(g, 10, 0, 0), { dmg: 0, parried: true })
+  Me.step(g, 0.5, true)
+  assert.ok(Math.abs(Me.takeHit(g, 10, 0, 0).dmg - 2) < 1e-9)
+  assert.equal(Me.takeHit(g, 10, 0, Math.PI).dmg, 10)
+  Me.step(g, 0.1, false)
+  assert.equal(Me.attack(g, 'punch'), 'jab')
+  assert.equal(Me.attack(g, 'punch'), null, 'busy mid-swing')
+  // Target picking: only in front, within reach.
+  const list = [{ x: 0, z: 1.2 }, { x: 0, z: -1 }, { x: 0, z: 5 }]
+  assert.equal(Me.pickTarget(0, 0, 0, 1.4, list), list[0])
+  assert.equal(Me.pickTarget(0, 0, Math.PI, 1.4, list), list[1])
+
+  const Bo = await import('./boats.js')
+  // A sea south of z = 0 for the test.
+  const waterAt = Bo.makeWaterAt((x, z) => z > 0)
+  for (const d of Bo.DOCKS) {
+    const w = d.water === 'sea' ? waterAt : Bo.makeWaterAt(() => false)
+    if (d.water !== 'sea') assert.ok(w(d.x, d.z), `${d.name} sits on water`)
+  }
+  const b = Bo.newBoat('speedboat', 0, 40, Math.PI) // heading north towards the shore at z = 0
+  let hit = 0
+  for (let i = 0; i < 60 * 20 && !hit; i++) hit = Bo.boatStep(b, { throttle: 1, steer: 0 }, 1 / 60, waterAt)
+  assert.ok(hit > 3, 'runs into the shore')
+  assert.ok(b.z > 0 && waterAt(b.x, b.z), 'and stays on the water')
+  const top = Bo.newBoat('skiff', 0, 500, 0)
+  for (let i = 0; i < 60 * 30; i++) Bo.boatStep(top, { throttle: 1, steer: 0 }, 1 / 60, waterAt)
+  assert.ok(top.speed > Bo.KINDS.skiff.top * 0.7 && top.speed <= Bo.KINDS.skiff.top, 'reaches near top speed')
+}
+console.log('Fists and boats passed.')

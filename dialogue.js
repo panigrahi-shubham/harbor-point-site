@@ -159,6 +159,41 @@ export const PED = {
     'You’re the driver, aren’t you? People talk.',
     'Busy. Sorry.',
   ],
+  // v15: the T menu.
+  askWay: ['Which way to {place}?', 'How do I get to {place}?', 'Know where {place} is?'],
+  way: ['{place}? About {dist} {dir} of here.', 'Head {dir}, maybe {dist}. You can’t miss it.', '{place} is {dir}, {dist} or so.'],
+  thanks: ['Really? Thanks, mister.', 'That’s kind of you.', 'You didn’t have to do that. Thank you.', 'Coffee’s on me next time.'],
+  hireAsk: ['Want to make a hundred bucks watching my back?', 'I could use a friend tonight. Paid.'],
+  hireYes: ['A hundred? I’m in. Lead the way.', 'Sure. Nobody messes with us.', 'You’re paying, I’m following.'],
+  hireNo: ['No way. I’ve got a job.', 'Find someone else, pal.', 'Not for any money.'],
+  hireBroke: ['A hundred bucks first.', 'Come back when you’ve got the cash.'],
+  letGo: ['Good working with you.', 'Call me if it gets ugly.', 'I’ll be around.'],
+  threat: ['Walk away. Now.', 'You don’t want trouble with me.', 'Get out of here.', 'Keep walking, friend.'],
+  scared: ['Okay, okay! I’m going!', 'Please, I don’t want trouble!', 'I didn’t see anything!'],
+  tough: ['Is that a threat?', 'You picked the wrong guy.', 'Come on then!', 'Big mistake.'],
+  robAsk: ['Wallet. Now.', 'Empty your pockets.', 'Hand it over.'],
+  robbed: ['Take it! Just take it!', 'Here, here, it’s all I have!', 'Please don’t hurt me!'],
+  robNo: ['Make me.', 'You’re not even armed.', 'Ha. No.'],
+  fight: ['Ow! You’re dead!', 'Oh, you want to go?', 'Bad move!', 'That all you got?'],
+  downed: ['Ugh…', 'Okay… you win…', 'My jaw…'],
+}
+// Where a passer-by can point you. [name, x, z]
+export const WAYPOINTS = [
+  ['the safehouse', -69.7, 19.6],
+  ['the gun shop', 23.5, -222],
+  ['the pier', 270, -183],
+  ['Lowtide Club', -84.5, 19.22],
+  ['Pine Hollow', -980, -95],
+  ['Otter Lake', -560, 0],
+]
+// The way a direction reads: north is -z on the map.
+export function compass(dx, dz) {
+  const a = (Math.atan2(dx, -dz) * 180) / Math.PI
+  const names = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west']
+  return names[Math.round(((a + 360) % 360) / 45) % 8]
+}
+export function fill(line, vars) {
+  return line.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '')
 }
 export function pedLine(kind, rnd, ctx = {}) {
   let list = PED[kind] || PED.greet

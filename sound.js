@@ -433,6 +433,17 @@ export function soundscape($) {
       tone(700, 500, 0.05, 0.08, 0.36, { type: 'square' })
       return
     }
+    // v15: a punch landing, a thud with a slap on top; a boat engine cough when it starts.
+    if (name === 'punch') {
+      burst(420, 0.09, 0.55, 0, 2)
+      tone(150, 70, 0.1, 0.3, 0)
+      burst(2600, 0.03, 0.2, 0, 3)
+      return
+    }
+    if (name === 'whoosh') {
+      burst(900, 0.12, 0.12, 0, 0.6)
+      return
+    }
     if (name === 'empty') {
       burst(2500, 0.03, 0.25, 0, 4)
       return
