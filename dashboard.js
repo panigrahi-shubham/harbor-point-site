@@ -1,6 +1,7 @@
 import { engine } from './sound.js'
 import { bend } from './highlands.js'
-import { MAIN, MAIN_Z, CROSS, LANE, NAME } from './hollow.js'
+import { MAIN, MAIN_Z, CROSS, LANE, NAME, basinE } from './hollow.js'
+import { along, LENGTH, LIFT, NAME as PEAK } from './snowpeak.js'
 import * as T from 'three'
 export function dashboard({ $, shore, streets, rows }) {
   let gear = 0
@@ -75,6 +76,23 @@ export function dashboard({ $, shore, streets, rows }) {
     k.moveTo(LANE.x0, LANE.z)
     k.lineTo(LANE.x1, LANE.z)
     k.stroke()
+    // The ski run on Snowcap Peak, and the chairlift beside it.
+    k.strokeStyle = '#f4f8ff'
+    k.lineWidth = 10
+    k.beginPath()
+    for (let s = 0; s <= LENGTH; s += 4) {
+      const a = along(s)
+      k.lineTo(a.x, a.z)
+    }
+    k.stroke()
+    k.strokeStyle = '#3a3f45'
+    k.lineWidth = 1.6
+    k.setLineDash([4, 3])
+    k.beginPath()
+    k.moveTo(LIFT.bottom[0], LIFT.bottom[1])
+    k.lineTo(LIFT.top[0], LIFT.top[1])
+    k.stroke()
+    k.setLineDash([])
     for (let car of cars) {
       const { x: cx, z: cz } = car.body.position
       if (Math.hypot(x - cx, z - cz) > 95) continue
@@ -190,7 +208,9 @@ export function dashboard({ $, shore, streets, rows }) {
     }
     const district =
       p.x < -879
-        ? NAME
+        ? p.z < -150 && basinE(p.x, p.z) > 0.98
+          ? PEAK
+          : NAME
         : p.x < -222
           ? 'Verdant Pass'
         : p.z > shore(p.x) + 6
@@ -206,7 +226,7 @@ export function dashboard({ $, shore, streets, rows }) {
                   : 'Harbor Heights'
     const name = inGame ? district : 'Harbor Point'
     if ($('#district').textContent !== name) $('#district').textContent = name
-    $('#sub').textContent = inGame ? (car ? 'Driving' : J.inWater ? 'Swimming' : 'On foot') : 'Free roam'
+    $('#sub').textContent = inGame ? (car ? (J.car.bike === 'cycle' ? 'Cycling' : J.car.bike ? 'Riding' : 'Driving') : J.ski ? (J.ski.phase === 'lift' ? 'Chairlift' : 'Skiing') : J.inWater ? 'Swimming' : 'On foot') : 'Free roam'
     if (inGame && (t - last > 0.045 || paused)) {
       map(p, cam, cars, blips, t)
       last = t

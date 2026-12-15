@@ -397,3 +397,71 @@ console.log('Pine Hollow passed.')
   assert.equal(back.garage.length, 3)
 }
 console.log('Property, income, garage and old-save loading passed.')
+{
+  // v9: the ski run falls all the way into Pine Hollow, a skier reaches the bottom, and bikes
+  // are sold, stored and fitted like cars.
+  const { landscape } = await import('./highlands.js')
+  const Peak = await import('./snowpeak.js')
+  const { skiStep, newSkier, RUN_START } = await import('./slopes.js')
+  const H = await import('./hollow.js')
+  let prev = Infinity
+  for (let s = 0; s <= Peak.LENGTH; s += 2) {
+    const h = Peak.pisteHeight(s)
+    assert.ok(h <= prev + 1e-6, 'the run never climbs (s=' + s + ')')
+    prev = h
+  }
+  assert.ok(Peak.pisteHeight(0) > 120, 'the run starts high')
+  assert.ok(Peak.pisteHeight(Peak.LENGTH) < 0.05, 'the run ends on the village floor')
+  const end = Peak.along(Peak.LENGTH)
+  assert.ok(H.basinE(end.x, end.z) < 0.98, 'the run ends inside the basin')
+  // The carved snow surface has no steps, even on the inside of the bends.
+  for (let s = 4; s < Peak.LENGTH - 4; s += 3) {
+    const a = Peak.along(s)
+    let last = null
+    for (let off = -Peak.HALF; off <= Peak.HALF; off += 0.2) {
+      const h = landscape(a.x + a.dz * off, a.z - a.dx * off, true)
+      if (last !== null) assert.ok(Math.abs(h - last) < 0.3, 'no step in the snow at s=' + s + ' off=' + off.toFixed(1))
+      last = h
+    }
+  }
+  // The village stays flat and the lift starts on flat ground.
+  for (const [x, z] of Object.values(H.PLACES)) assert.ok(Math.abs(landscape(x, z, true)) < 0.05)
+  assert.ok(H.basinE(...Peak.LIFT.bottom) < 0.98)
+  // A skier who steers along the run gets to the bottom without leaving the nets.
+  const g = (x, z) => landscape(x, z, true)
+  const st = RUN_START(),
+    S = newSkier(st.x, st.z, st.yaw, g)
+  let t = 0,
+    widest = 0
+  for (; t < 90 && H.basinE(S.x, S.z) >= 0.98; t += 1 / 60) {
+    const n = Peak.nearest(S.x, S.z),
+      a = Peak.along(n.s + 14)
+    let d = Math.atan2(a.x - S.x, a.z - S.z) - S.yaw
+    d = Math.atan2(Math.sin(d), Math.cos(d))
+    skiStep(S, { steer: Math.max(-1, Math.min(1, -d * 3)), brake: Math.hypot(S.vx, S.vz) > 20 }, 1 / 60, g)
+    widest = Math.max(widest, n.d)
+  }
+  assert.ok(t < 60, 'reached the bottom in ' + t.toFixed(1) + ' s')
+  assert.ok(widest <= Peak.NET + 0.01)
+  // Left alone, a skier on a flat field stops.
+  const F = newSkier(0, 0, 0, () => 0)
+  for (let i = 0; i < 600; i++) skiStep(F, {}, 1 / 60, () => 0)
+  assert.ok(Math.hypot(F.vx, F.vz) < 0.01)
+  // Bikes in the showroom and the garage.
+  const P = await import('./property.js')
+  const s = Save.fresh()
+  s.cash = 2000
+  assert.equal(P.buyProperty(s, 'flat'), null)
+  s.cash = 1100
+  const r = P.buyCar(s, 'trail')
+  assert.equal(r.model.bike, 'moto')
+  assert.equal(r.home.id, 'flat')
+  assert.equal(P.buyCar(s, 'cruiser').model.bike, 'cycle')
+  assert.deepEqual(s.garage.map((e) => e.model), ['trail', 'cruiser'])
+  const { KINDS } = await import('./bikes.js')
+  assert.ok(KINDS.cycle.limit < 0.5 && KINDS.cycle.quiet)
+  // Saves keep the best ski time; older saves load without one.
+  assert.equal(Save.load({ getItem: () => JSON.stringify({ cash: 10 }) }).skiBest, 0)
+  assert.equal(Save.load({ getItem: () => JSON.stringify({ cash: 10, skiBest: 41.5 }) }).skiBest, 41.5)
+}
+console.log('Snowcap Peak, skiing and bikes passed.')

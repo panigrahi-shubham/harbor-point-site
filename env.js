@@ -405,9 +405,11 @@ export function createEnvironment(ctx) {
       m.uniforms.center.value.copy(cam.position)
       m.uniforms.wind.value.set(w.wind * 2, w.wind * 0.8)
     }
-    rain.uniforms.amount.value = state.indoors ? 0 : w.rain
+    // High on Snowcap Peak, rain turns to snow and light snow falls even in fair weather.
+    const cold = state.snowLocal || 0
+    rain.uniforms.amount.value = state.indoors ? 0 : w.rain * (1 - cold)
     rain.uniforms.tint.value.set(0xb9c7d6).multiplyScalar(lerp(1, 0.45, night))
-    snow.uniforms.amount.value = state.indoors ? 0 : w.snow
+    snow.uniforms.amount.value = state.indoors ? 0 : Math.max(w.snow, cold * Math.max(0.45, w.rain))
     if (w.storm > 0.6 && running && !state.indoors) {
       nextStrike -= dt
       if (nextStrike < 0) {

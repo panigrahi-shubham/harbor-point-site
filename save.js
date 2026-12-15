@@ -12,6 +12,7 @@ export function fresh() {
     owned: {},
     garage: [],
     day: 0,
+    skiBest: 0,
   }
 }
 
@@ -31,6 +32,8 @@ export function load(storage = globalThis.localStorage) {
       owned: s.owned && typeof s.owned === 'object' ? s.owned : {},
       garage: Array.isArray(s.garage) ? s.garage.filter((c) => c && typeof c.home === 'string') : [],
       day: Number.isFinite(s.day) ? s.day : 0,
+      // v9: best time down the ski run.
+      skiBest: Number.isFinite(s.skiBest) && s.skiBest > 0 ? s.skiBest : 0,
     }
   } catch {
     return fresh()

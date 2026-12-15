@@ -295,7 +295,7 @@ export function soundscape($) {
     const t = ac.currentTime,
       w = env.weather,
       night = env.state?.night || 0,
-      car = play && J.car,
+      car = play && J.car && !J.car.quiet,
       vf = car ? J.car.vf || 0 : 0,
       v = Math.abs(vf),
       body = car && J.car.body,

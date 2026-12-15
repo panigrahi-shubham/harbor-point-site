@@ -2,12 +2,16 @@ import { createPoles } from './poles.js'
 import { soundscape } from './sound.js'
 import { dashboard } from './dashboard.js'
 import { createFX } from './fx.js'
-import { bend } from './highlands.js'
+import { bend, landscape } from './highlands.js'
 // Harbor Point: play as Nico. Physics, driving, traffic, pedestrians, day and night, weather.
 import * as T from 'three'
 import { createPhysics, G, ALL, SAND } from './physics.js'
 import { createEnvironment } from './env.js'
-import { makeHuman, animate, HERO, HERO_NAME } from './people.js'
+import { makeHuman, animate, HERO, HERO_NAME, skiGear, pose } from './people.js'
+import { buildSlopes, skiStep, newSkier, RUN_START } from './slopes.js'
+import { LIFT, NAME as PEAK, snowfall, nearest as pisteNearest, along as pisteAlong } from './snowpeak.js'
+import { basinE } from './hollow.js'
+import { bikeMesh, animateBike, KINDS as BIKES, bikeMat } from './bikes.js'
 import { createProps } from './props.js'
 import { createNPCs } from './npc.js'
 import { drive } from './drive.js'
@@ -212,6 +216,67 @@ export function startGame(ctx) {
     c.body.wakeUp()
     return c
   }
+  // Bikes: a light body on two wheels that is held upright; the lean is only for show.
+  const BIKE_COM = 0.5
+  function bikeBody(obj, kind) {
+    const k = BIKES[kind]
+    const b = new C.Body({
+      mass: kind === 'moto' ? 220 : 90,
+      material: M.body,
+      angularDamping: 0.9,
+      linearDamping: 0.05,
+      allowSleep: true,
+      sleepSpeedLimit: 0.25,
+      sleepTimeLimit: 0.8,
+      collisionFilterGroup: G.CAR,
+      collisionFilterMask: ALL,
+    })
+    b.addShape(new C.Box(new C.Vec3(k.base + 0.05, 0.26, 0.2)), new C.Vec3(0, 0.62 - BIKE_COM, 0))
+    for (const x of [-k.base, k.base]) {
+      const s = new C.Sphere(k.wheel)
+      s.material = M.wheel
+      b.addShape(s, new C.Vec3(x, k.wheel - BIKE_COM, 0))
+    }
+    b.position.set(obj.position.x, obj.position.y + 0.02 + BIKE_COM, obj.position.z)
+    b.quaternion.setFromAxisAngle(Yc, obj.rotation.y)
+    world.addBody(b)
+    phys.sync(b, obj, new C.Vec3(0, BIKE_COM, 0))
+    return b
+  }
+  const bikeModel = (kind) => Prop.CARS.find((m) => m.bike === kind)
+  function spawnBike({ x, z, yaw = 0, kind = 'moto', paint, model, y = 0.17 }) {
+    const k = BIKES[kind],
+      m = (model && Prop.CARS.find((c) => c.id === model)) || bikeModel(kind)
+    paint = paint ?? m.paint
+    const o = bikeMesh(kind, paint)
+    o.position.set(x, y, z)
+    o.rotation.y = yaw
+    const sh = new T.Mesh(ctx.shadowPlane, ctx.carShadow)
+    sh.scale.set(0.45, 1, 0.28)
+    sh.position.y = 0.018
+    o.add(sh)
+    scene.add(o)
+    const c = { obj: o, body: bikeBody(o, kind), state: 'parked', home: null, temp: false, paint, bike: kind, quiet: k.quiet, limit: k.limit, accel: k.accel }
+    cars.push(c)
+    byBody.set(c.body, c)
+    wireCar(c)
+    c.model = m.id
+    c.armor = 0
+    c.boost = m.power
+    c.body.sleep()
+    return c
+  }
+  // Anything from the showroom or a garage: a car or a bike.
+  function spawnVehicle({ x, z, yaw = 0, paint, model, clear = 0 }) {
+    const m = Prop.CARS.find((c) => c.id === model)
+    if (m?.bike) {
+      if (clear) clearArea(x, z, clear)
+      return spawnBike({ x, z, yaw, kind: m.bike, paint, model })
+    }
+    const c = spawnCar({ x, z, yaw, paint, clear })
+    fitModel(c, model)
+    return c
+  }
   function removeCar(c) {
     if (c === J.car) return
     world.removeBody(c.body)
@@ -351,6 +416,11 @@ export function startGame(ctx) {
         if (v > 5) panel.flash()
       }
       if (hurt(HP.crashDamage(v))) toast('Nico was knocked out in the crash.', 2)
+      else if (c.bike && v > 6.5) {
+        // A hard hit on a bike throws Nico over the bars.
+        throwRider(c, v)
+        continue
+      }
       const o = byBody.get(other)
       if (o && v > 3) {
         // Only when Nico is the one doing the ramming.
@@ -366,6 +436,7 @@ export function startGame(ctx) {
     c.burnt = true
     c.hp = Math.min(c.hp, 0)
     c.obj.material = burntMat
+    if (c.bike) c.obj.traverse((m) => m.isMesh && m.material === bikeMat && (m.material = burntMat))
     if (c.state === null) toDynamic(c, 'wreck')
     const b = c.body,
       p = b.position
@@ -601,6 +672,7 @@ export function startGame(ctx) {
     if (d.t < 3.1) return
     const at = d.kind === 'arrest' ? STATION : HOSPITAL
     if (J.car) exitCar()
+    if (J.ski) endSki()
     const before = J.car ? null : jb.position.clone()
     jb.position.set(at.x, 0.3, at.z)
     jb.velocity.setZero()
@@ -996,16 +1068,15 @@ export function startGame(ctx) {
       ...m,
       ok: save.cash >= m.price,
       note: room ? '' : '',
-      name: m.name + (m.armor >= 0.3 ? ' · tough' : m.power > 1 ? ' · fast' : ''),
+      name: m.name + (m.bike === 'cycle' ? ' · bicycle' : m.bike ? ' · motorbike' : m.armor >= 0.3 ? ' · tough' : m.power > 1 ? ' · fast' : ''),
     }))
   }
   function buyCarItem(it) {
     const r = Prop.buyCar(save, it.id)
     if (r.error) return toast(r.error, 2)
-    if (r.home) toast('The ' + r.model.name + ' is waiting in your ' + r.home.name + ' garage.', 3.2)
+    if (r.home) toast('The ' + r.model.name + ' is waiting outside your ' + r.home.name + '.', 3.2)
     else {
-      const c = spawnCar({ x: -944, z: -91.6, yaw: PI, paint: r.model.paint, clear: 4 })
-      fitModel(c, r.model.id)
+      const c = spawnVehicle({ x: -944, z: -91.6, yaw: PI, paint: r.model.paint, model: r.model.id, clear: 4 })
       c.temp = false
       toast('The ' + r.model.name + ' is parked outside Hollow Motors. Buy a home to get a garage.', 3.6)
     }
@@ -1069,7 +1140,7 @@ export function startGame(ctx) {
     if (wanted.stars) {
       wanted.clear()
       const paint = ctx.paints[Math.floor(Math.random() * ctx.paints.length)]
-      if (!c.obj.userData.bar) {
+      if (!c.obj.userData.bar && !c.bike) {
         c.obj.geometry = ctx.vehicle(paint)
         c.paint = paint
       }
@@ -1231,10 +1302,9 @@ export function startGame(ctx) {
         const have = garageCars.get(entry)
         if (near && !have && spots[i]) {
           const s = spots[i]
-          const c = spawnCar({ x: s.x, z: s.z, yaw: s.yaw, paint: entry.paint, clear: 3 })
+          const c = spawnVehicle({ x: s.x, z: s.z, yaw: s.yaw, paint: entry.paint, model: entry.model, clear: 3 })
           c.temp = false
           c.garage = entry
-          fitModel(c, entry.model)
           garageCars.set(entry, c)
         } else if (!near && have && have !== J.car) {
           removeCar(have)
@@ -1274,8 +1344,167 @@ export function startGame(ctx) {
     audio.sfx('check')
     toast('Stored in the ' + home.name + ' garage.', 2.4)
   }
+  // ---------- Snowcap Peak: the chairlift and skiing ----------
+  const snowGround = (x, z) => landscape(x, z, true)
+  const slopes = buildSlopes(scene, snowGround)
+  const gear = skiGear(hero)
+  const [sideX, sideZ] = slopes.side
+  // Where you wait for a chair: beside the up cable at the bottom station.
+  const BOARD = { x: LIFT.bottom[0] + sideX * 1.7, z: LIFT.bottom[1] + sideZ * 1.7 }
+  const liftPos = new T.Vector3()
+  function nearLift() {
+    if (J.car || J.ski || inside) return false
+    return Math.hypot(jb.position.x - BOARD.x, jb.position.z - BOARD.z) < 5
+  }
+  function startLift() {
+    if (missions.active) return toast('Finish the job first, or press X to give it up.', 2.4)
+    if (wanted.stars) return toast('The lift attendant won’t let you on with the police after you.', 2.6)
+    J.ski = { phase: 'lift', t: 0 }
+    world.removeBody(jb)
+    jb.velocity.setZero()
+    slopes.ride.visible = true
+    gear.skis.visible = true
+    for (const p of gear.poles) p.visible = true
+    audio.door()
+    toast('Up ' + PEAK + '. Skis on.', 2.4)
+  }
+  function beginRun() {
+    const st = RUN_START()
+    J.ski = { phase: 'ski', t: 0, S: newSkier(st.x, st.z, st.yaw, snowGround), fall: 0, netT: 0 }
+    slopes.ride.visible = false
+    toast('Go! A/D to turn, S to snowplough, W to push, Shift to tuck, Space to jump. R takes you back to the top.', 4.5)
+  }
+  function restartRun() {
+    if (J.ski.phase !== 'ski') return
+    beginRun()
+    toast('Back at the top of the run.', 1.6)
+  }
+  function endSki() {
+    const S = J.ski.S
+    J.ski = null
+    slopes.ride.visible = false
+    gear.skis.visible = false
+    for (const p of gear.poles) p.visible = false
+    hero.body.rotation.z = 0
+    hero.root.rotation.x = 0
+    jb.position.y = Math.max(jb.position.y, 0.3)
+    jb.velocity.set(S ? S.vx * 0.3 : 0, 0, S ? S.vz * 0.3 : 0)
+    world.addBody(jb)
+    J.minVy = 0
+    env.state.snowLocal = 0
+  }
+  function finishRun() {
+    const time = J.ski.t
+    endSki()
+    const best = save.skiBest || 0
+    const fmt = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') + '.' + Math.floor((t % 1) * 10)
+    if (!best || time < best) {
+      save.skiBest = time
+      persist()
+      banner(best ? 'New best run' : 'Run complete', fmt(time) + (best ? ' (was ' + fmt(best) + ')' : ''), 3, '')
+    } else banner('Run complete', fmt(time) + ' · best ' + fmt(best), 3, '')
+    audio.sfx('check')
+  }
+  function skiInteract() {
+    if (J.ski.phase === 'ski') toast('Ski down to ' + 'Pine Hollow to take the skis off, or press R to go back to the top.', 2.6)
+  }
+  function skiPrompt() {
+    if (J.ski.phase === 'lift') return 'Riding the chairlift'
+    if (J.ski.fall > 0) return 'Wipeout!'
+    return ''
+  }
+  function skiTick(dt) {
+    const k = J.ski
+    if (k.phase === 'lift') {
+      k.t += dt
+      const u = Math.min(1, k.t / LIFT.ride)
+      slopes.cablePoint(u, 1, liftPos)
+      jb.position.set(liftPos.x, liftPos.y - 2.85, liftPos.z)
+      J.yaw = slopes.yaw
+      if (u >= 1) beginRun()
+      return
+    }
+    const S = k.S
+    k.t += dt
+    if (k.fall > 0 || J.down) {
+      k.fall = Math.max(0, k.fall - dt)
+      S.vx *= 1 - Math.min(1, dt * 3)
+      S.vz *= 1 - Math.min(1, dt * 3)
+      skiStep(S, {}, dt, snowGround)
+    } else {
+      const [ax, ay] = playing() ? axis() : [0, 0]
+      const jump = (held('Space') || touch.jump) && playing() && !S.air
+      touch.jump = false
+      skiStep(S, { steer: ax, brake: ay < 0, push: ay > 0, tuck: run() && ay >= 0, jump }, dt, snowGround)
+      k.input = { ax, ay, tuck: run() }
+    }
+    jb.position.set(S.x, S.y, S.z)
+    J.yaw = S.yaw
+    J.speed = Math.hypot(S.vx, S.vz)
+    if (S.land > 12) {
+      k.fall = 1.6
+      S.vx *= 0.2
+      S.vz *= 0.2
+      if (!hurt(Math.min(35, (S.land - 10) * 3))) toast('Wipeout!', 1.6)
+      fx.bump(0.8)
+    } else if (S.land > 6) fx.bump(0.3)
+    if (S.net > 10 && clock > k.netT) {
+      k.netT = clock + 1
+      hurt(Math.min(15, S.net - 8))
+      toast('Into the safety nets!', 1.4)
+    }
+    if (basinE(S.x, S.z) < 0.98) finishRun()
+  }
+  function skiPose(dt) {
+    const k = J.ski
+    hero.root.position.set(jb.position.x, jb.position.y, jb.position.z)
+    hero.shadow.visible = k.phase === 'ski'
+    hero.shadow.position.y = 0.04
+    if (k.phase === 'lift') {
+      hero.root.rotation.set(0, slopes.yaw, 0)
+      slopes.cablePoint(Math.min(1, k.t / LIFT.ride), 1, liftPos)
+      slopes.ride.position.copy(liftPos)
+      slopes.ride.rotation.set(0, slopes.yaw, 0)
+      pose(hero, 'chair', dt)
+      return
+    }
+    const S = k.S
+    hero.root.rotation.set(k.fall > 0 ? -1.3 : 0, S.yaw, 0)
+    if (S.air) hero.shadow.position.y = snowGround(S.x, S.z) - S.y + 0.04
+    const sp = Math.hypot(S.vx, S.vz)
+    pose(hero, 'ski', dt, {
+      tuck: k.input?.tuck && sp > 6,
+      push: k.input?.ay > 0 && sp < 7,
+      lean: -(k.input?.ax || 0) * Math.min(1, sp / 8),
+      air: S.air,
+    })
+  }
+  // Bikes parked around the map: on the promenade near where Nico starts, by the flat,
+  // in Pine Hollow and at the bottom of the chairlift.
+  {
+    const prom = (x, kind, paint) => {
+      const p = onPromenade(x)
+      return spawnBike({ x: p.x, z: p.z, yaw: p.yaw + PI / 2, kind, paint })
+    }
+    prom(-22, 'moto')
+    prom(-19.5, 'cycle')
+    const flat = Prop.HOMES.find((h) => h.id === 'flat'),
+      f = Prop.doorFront(flat.door, 3.2),
+      a = flat.door[2]
+    spawnBike({ x: f.x + Math.cos(a) * 3.5, z: f.z - Math.sin(a) * 3.5, yaw: a + PI / 2, kind: 'cycle', paint: 0xc0392b })
+    spawnBike({ x: -929, z: -100.4, yaw: 0, kind: 'moto', paint: 0x2b2e33 })
+    spawnBike({ x: -1000, z: -100.4, yaw: 0, kind: 'cycle', paint: 0xe0b33a })
+    spawnBike({ x: -1088, z: -124, yaw: PI / 2, kind: 'moto' })
+  }
+  // Light snow falls high on the mountain, whatever the weather in town.
+  function snowTick() {
+    const p = J.car ? J.car.body.position : jb.position
+    env.state.snowLocal = inside ? 0 : snowfall(p.x, p.y, p.z)
+  }
+
   // E does whatever is nearest: a counter, a door, a sign, the garage, or a car.
   function interact() {
+    if (J.ski) return skiInteract()
     if (!playing()) return toggleCar()
     const spot = nearSpot()
     if (spot) return useSpot(spot)
@@ -1286,6 +1515,7 @@ export function startGame(ctx) {
     if (door) return goInside(door)
     const sign = nearSign()
     if (sign) return buyBusiness(sign)
+    if (!J.car && !nearestCar() && nearLift()) return startLift()
     toggleCar()
   }
   function propertyPrompt() {
@@ -1755,6 +1985,15 @@ export function startGame(ctx) {
     c.state = c.state === 'parked' ? 'driven' : c.state
     world.removeBody(jb)
     hero.root.visible = false
+    if (c.bike) {
+      // Nico sits on the bike, in plain view.
+      const k = BIKES[c.bike]
+      hero.root.visible = true
+      hero.shadow.visible = false
+      c.obj.userData.bike.lean.add(hero.root)
+      hero.root.position.set(k.seat[0], k.seat[1] - 0.92, 0)
+      hero.root.rotation.set(0, PI / 2, 0)
+    }
     c.body.wakeUp()
     playLimits()
     controls.minDistance = 6
@@ -1780,7 +2019,13 @@ export function startGame(ctx) {
     jb.velocity.set(b.velocity.x * 0.5, 2, b.velocity.z * 0.5)
     world.addBody(jb)
     hero.root.visible = true
+    if (c.bike) {
+      scene.add(hero.root)
+      hero.body.rotation.z = 0
+      hero.shadow.visible = true
+    }
     J.yaw = Math.atan2(v3.x, v3.z)
+    hero.root.rotation.set(0, J.yaw, 0)
     J.car = null
     audio.door()
     resize()
@@ -1789,6 +2034,16 @@ export function startGame(ctx) {
     if (c.state === 'driven') c.state = 'parked'
     playLimits()
     if (speed > 8) toast('Nico bails out!', 1.6)
+  }
+  function throwRider(c, v) {
+    const bv = c.body.velocity.clone()
+    exitCar()
+    jb.position.y = c.body.position.y + 0.9
+    jb.velocity.set(bv.x * 0.85, 3.2 + v * 0.18, bv.z * 0.85)
+    J.minVy = 0
+    hurt(Math.min(30, 6 + v * 1.2))
+    fx.bump(0.9)
+    toast('Nico is thrown off the ' + (c.bike === 'cycle' ? 'bicycle' : 'bike') + '!', 2)
   }
   function kick() {
     if (J.car || J.kick > 0) return
@@ -1828,6 +2083,7 @@ export function startGame(ctx) {
       }
   }
   function reset() {
+    if (J.ski) return restartRun()
     if (J.car) {
       const b = J.car.body
       const yaw = new T.Euler().setFromQuaternion(
@@ -1868,7 +2124,16 @@ export function startGame(ctx) {
       b.angularVelocity.setZero()
     }
     if (J.car) driveCar(J.car, dt)
+    else if (J.ski) skiTick(dt)
     else walkHero(dt)
+    // Bikes stay upright: keep only their heading.
+    for (const c of cars) {
+      if (!c.bike || c.body.sleepState === C.Body.SLEEPING) continue
+      const b = c.body
+      b.quaternion.vmult(fwd.set(1, 0, 0), fwd)
+      b.quaternion.setFromAxisAngle(Yc, Math.atan2(-fwd.z, fwd.x))
+      b.angularVelocity.x = b.angularVelocity.z = 0
+    }
     const me = J.car ? J.car.body.position : jb.position
     police.step(dt, me, !!J.car)
     if (race) race.step(dt, missions.view()?.race?.cp ?? 0)
@@ -1962,6 +2227,8 @@ export function startGame(ctx) {
         hand: (held('Space') && playing()) || frozen,
         boost: run(),
         power: c.power,
+        limit: c.limit,
+        accel: c.accel,
       },
       dt,
       phys,
@@ -2101,8 +2368,19 @@ export function startGame(ctx) {
         camDist2: (x, z) => (x - cam.position.x) ** 2 + (z - cam.position.z) ** 2,
       })
     }
+    // Bikes: wheels turn and the bike leans into corners.
+    for (const c of cars) {
+      if (!c.bike) continue
+      const b = c.body
+      if (b.sleepState === C.Body.SLEEPING && c !== J.car) continue
+      if (Math.hypot(b.position.x - cam.position.x, b.position.z - cam.position.z) > 150) continue
+      b.quaternion.vmult(fwd.set(1, 0, 0), fwd)
+      const u = animateBike(c.obj, paused ? 0 : dt, b.velocity.x * fwd.x + b.velocity.z * fwd.z, b.angularVelocity.y)
+      if (c === J.car) pose(hero, c.bike, dt, { crank: u.spin * 0.45 })
+    }
     // Nico
-    if (!J.car) {
+    if (J.ski) skiPose(dt)
+    else if (!J.car) {
       hero.root.position.set(jb.position.x, jb.position.y, jb.position.z)
       const sp = Math.hypot(jb.velocity.x, jb.velocity.z)
       J.speed = sp
@@ -2132,6 +2410,8 @@ export function startGame(ctx) {
       hero.shadow.visible = !J.inWater && jb.position.y - J.groundY < 4
     }
 
+    snowTick()
+    slopes.update(paused ? 0 : dt, Math.hypot(cam.position.x - LIFT.bottom[0], cam.position.z - (LIFT.bottom[1] + LIFT.top[1]) / 2) < 420)
     env.update(dt, !paused)
     // Indoors: soft, even light whatever the hour, and no sun through the roof.
     if (inside) {
@@ -2178,6 +2458,18 @@ export function startGame(ctx) {
       focus.lerp(newFocus, 1 - Math.exp(-dt * 14))
       camOff.copy(cam.position).sub(controls.target)
       // While driving, the camera swings round behind the car unless you are steering it.
+      const skier = J.ski?.S && J.ski.phase === 'ski' ? J.ski.S : null
+      if (skier && clock - lastTouch > 1.4) {
+        // Follow behind the skier.
+        const sp = Math.hypot(skier.vx, skier.vz)
+        if (sp > 1.5) {
+          const want = Math.atan2(-skier.vx, -skier.vz),
+            cur = Math.atan2(camOff.x, camOff.z)
+          let dd = want - cur
+          dd = Math.atan2(Math.sin(dd), Math.cos(dd))
+          camOff.applyAxisAngle(tmpV.set(0, 1, 0), dd * Math.min(1, dt * 2.6))
+        }
+      }
       if (J.car && clock - lastTouch > 1.4) {
         const h = hazardFor(J.car)
         if (h.speed > 2) {
@@ -2225,6 +2517,7 @@ export function startGame(ctx) {
         const o = c.obj,
           on =
             !c.burnt &&
+            !c.bike &&
             (c.state === null ||
               c === J.car ||
               c.state === 'police' ||
@@ -2256,7 +2549,7 @@ export function startGame(ctx) {
       beams.count = Math.min(LIGHT_CAP, lightCars.length)
       for (let c of lightCars) {
         if (k >= LIGHT_CAP) break
-        const on = !c.burnt && (c.state === null || c === J.car || c.state === 'police' || c.state === 'racer')
+        const on = !c.burnt && !c.bike && (c.state === null || c === J.car || c.state === 'police' || c.state === 'racer')
         if (on) {
           beams.setMatrixAt(k, m4.multiplyMatrices(c.obj.matrixWorld, beamLocal))
         } else beams.setMatrixAt(k, m4.makeScale(0, 0, 0))
@@ -2289,11 +2582,13 @@ export function startGame(ctx) {
         const up = new C.Vec3()
         J.car.body.quaternion.vmult(new C.Vec3(0, 1, 0), up)
         prompt = up.y < 0.4 ? 'Upside down. Press R to flip the car' : J.car.hp <= 0 ? 'The car is on fire! Press E to get out' : ''
-      } else if (J.inWater) prompt = 'Swimming. Head back to the beach'
+      } else if (J.ski) prompt = skiPrompt()
+      else if (J.inWater) prompt = 'Swimming. Head back to the beach'
       else {
         prompt = propertyPrompt()
         const c = !prompt && !inside && nearestCar()
-        if (c) prompt = c.state === null ? 'E to take this car' : c.garage ? 'E to take your car' : 'E to drive'
+        if (c) prompt = c.bike ? 'E to ride the ' + BIKES[c.bike].name + (c.garage ? ' (yours)' : '') : c.state === null ? 'E to take this car' : c.garage ? 'E to take your car' : 'E to drive'
+        if (!prompt && nearLift()) prompt = 'E to ride the chairlift up ' + PEAK
       }
       if (J.car && !prompt) prompt = propertyPrompt()
     }
@@ -2325,8 +2620,9 @@ export function startGame(ctx) {
     if (inSeat) {
       saved = [cam.position.clone(), cam.quaternion.clone()]
       const car = J.car.obj
-      cam.position.copy(car.localToWorld(new T.Vector3(1.21, 1.22, 0)))
-      cam.lookAt(car.localToWorld(new T.Vector3(16, 1.48, 0)))
+      const bk = !!J.car.bike
+      cam.position.copy(car.localToWorld(new T.Vector3(bk ? 0.15 : 1.21, bk ? 1.72 : 1.22, 0)))
+      cam.lookAt(car.localToWorld(new T.Vector3(16, bk ? 1.4 : 1.48, 0)))
     }
     markersAndBlips()
     hudTick(paused ? 0 : dt)
@@ -2566,6 +2862,15 @@ export function startGame(ctx) {
     missions,
     save,
     spawnCar,
+    spawnBike,
+    spawnVehicle,
+    slopes,
+    peak: { nearest: pisteNearest, along: pisteAlong },
+    startLift,
+    beginRun,
+    get ski() {
+      return J.ski
+    },
     explodeCar,
     effects,
     roads,

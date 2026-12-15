@@ -1,6 +1,26 @@
-# Harbor Point v8.0 · Property
+# Harbor Point v9.0 · Snow and bikes
 
-Open **Harbor-Point-v8.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+Open **Harbor-Point-v9.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+
+## v9: Snowcap Peak, skiing and bikes
+
+- **Snowcap Peak.** The big mountain south-west of Pine Hollow is capped with snow. Snow lies above the snow line on the surrounding peaks too, except on the steepest rock. High on the mountain, light snow falls whatever the weather in town, and rain turns to snow.
+- **The ski run.** A groomed run of about 270 m winds down the north face into Pine Hollow, behind the sawmill. Orange safety nets line both sides and stop you going over the cliffs. Marker poles and a start banner show the way. The minimap shows the run in white and the chairlift as a dashed line.
+- **The chairlift.** Walk to the bottom station west of the sawmill and press **E**. Nico sits in a chair for the 26-second ride up and puts on skis at the top. The lift won't take you while you are on a job or wanted by the police.
+- **Skiing.** Gravity pulls you down the slope and the ski edges carve your turns. Crests and the Space key launch you into the air; land badly and you wipe out and get hurt. Reach the bottom to finish. Your best time is saved.
+
+  | Key | While skiing |
+  | --- | --- |
+  | A / D | Turn |
+  | S | Snowplough (brake) |
+  | W | Push with the poles when slow |
+  | Shift | Tuck for more speed |
+  | Space | Jump |
+  | R | Back to the top of the run |
+
+- **Motorbikes and bicycles.** Press **E** next to a bike to ride it. Nico sits on the bike in plain view, and the bike leans into corners. The **Trail Bike** is a fast motorbike. The **Hollow Cruiser** is a silent bicycle that tops out around 37 km/h; Nico pedals it. A hard crash throws Nico off and hurts.
+- **Where to find them.** Two bikes are parked on the promenade near where Nico starts. There is a bicycle by the Harbor Heights flat, two bikes on Pine Hollow's main street and a motorbike at the bottom of the chairlift. Hollow Motors sells the Trail Bike for $900 and the Hollow Cruiser for $150. Bikes take a garage space like a car.
+- **Saves.** Your v8 save still loads.
 
 ## v8: walk-in interiors and property
 
@@ -107,13 +127,13 @@ Streetlights break when struck by a moving physics car. The pole falls, sparks s
 | W A S D or arrows | Walk relative to the camera, or accelerate, reverse and steer |
 | Shift | Run or increase the car's top speed |
 | Space | Jump on foot, use the handbrake in a car, or pause in Explore |
-| E | Use what is nearest: a counter, a door, a for-sale sign, your garage, or a car (get in or out) |
+| E | Use what is nearest: a counter, a door, a for-sale sign, your garage, the chairlift, or a car or bike (get on or off) |
 | X | Give up the current job |
 | 1 / 2 / 3, Tab | Fists, pistol, SMG, or the next weapon |
 | Left mouse or F | Fire |
 | C | Toggle the hood camera in a car |
 | Q | Kick a prop or shove a car |
-| R | Return Nico to the promenade, or flip a car upright |
+| R | Return Nico to the promenade, flip a car upright, or go back to the top of the ski run |
 | M | Mute or restore the sound |
 | V | Switch between Enhanced and Classic graphics |
 | P | Pause or resume during play |
@@ -147,7 +167,7 @@ npm test
 npm run build
 ```
 
-The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover weapons and reloading, bullet hits, body armour, story unlocking, the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The tests also check that the pass scenery stays off the road, and that Pine Hollow is flat, reachable by road and holds its job. They also cover buying property, daily income, the garage, the showroom and loading older saves. The build creates Harbor-Point-v8.html. Set `DEBUG=1` for an unminified build.
+The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover weapons and reloading, bullet hits, body armour, story unlocking, the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The tests also check that the pass scenery stays off the road, and that Pine Hollow is flat, reachable by road and holds its job. They also cover buying property, daily income, the garage, the showroom and loading older saves. They check that the ski run falls all the way down into the village, that the skiing model gets a skier to the bottom, and that bikes can be bought and stored. The build creates Harbor-Point-v9.html. Set `DEBUG=1` for an unminified build.
 
 | File | Purpose |
 | --- | --- |

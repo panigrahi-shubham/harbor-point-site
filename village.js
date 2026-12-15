@@ -2,6 +2,7 @@
 // building kit (walls with night-lit windows, roofs, boxes, lamps and parked cars).
 import { MAIN, MAIN_Z, CROSS, LANE, PLACES, BASIN } from './hollow.js'
 import { landscape, seed } from './highlands.js'
+import { pisteWeight, liftDist } from './snowpeak.js'
 
 const { PI, cos, sin } = Math
 
@@ -204,6 +205,8 @@ export function buildVillage(k) {
     const x = BASIN.x + cos(a) * BASIN.rx * e,
       z = BASIN.z + sin(a) * BASIN.rz * e
     if (x > -870 && Math.abs(z - MAIN_Z) < 40) continue
+    // Keep the ski run and the chairlift line clear.
+    if (pisteWeight(x, z) > 0.02 || liftDist(x, z) < 9) continue
     list.push([x, landscape(x, z, true), z, 8 + seed(i, 9103) * 10, seed(i, 9104)])
   }
   for (const [x, z] of [[-958, -58], [-1050, -62], [-1100, -70], [-1072, -110], [-1112, -122], [-905, -132], [-930, -150]])

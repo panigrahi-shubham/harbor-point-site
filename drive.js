@@ -1,5 +1,6 @@
 // Arcade car handling shared by the player, the police and race opponents.
-// input: { throttle -1..1, steer -1..1 (positive turns right), hand, boost, power 0..1 }
+// input: { throttle -1..1, steer -1..1 (positive turns right), hand, boost, power 0..1,
+//   limit (fraction of top speed, for bicycles), accel (how hard it pulls away) }
 import * as C from 'cannon-es'
 import { G } from './physics.js'
 
@@ -25,8 +26,8 @@ export function drive(b, input, dt, phys) {
       power = input.power ?? 1
     const max = (input.boost ? BOOST_SPEED : TOP_SPEED) * (input.limit ?? 1) * (0.45 + 0.55 * power)
     let a = 0
-    if (ay > 0) a = vf < max ? (15 * (1 - Math.max(0, vf) / (max * 1.15)) + 3) * ay * (power > 0 ? 1 : 0) : 0
-    else if (ay < 0) a = (vf > 0.8 ? -26 : vf > -11 ? -9 * (power > 0 ? 1 : 0) : 0) * -ay
+    if (ay > 0) a = vf < max ? (15 * (1 - Math.max(0, vf) / (max * 1.15)) + 3) * ay * (power > 0 ? 1 : 0) * (input.accel ?? 1) : 0
+    else if (ay < 0) a = (vf > 0.8 ? -26 : vf > -11 * Math.min(1, (input.limit ?? 1) * 1.6) ? -9 * (power > 0 ? 1 : 0) : 0) * -ay
     else a = -Math.sign(vf) * Math.min(Math.abs(vf), 2.2)
     if (input.hand) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, 9)
     v.x += fwd.x * a * dt

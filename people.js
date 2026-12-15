@@ -158,3 +158,74 @@ export function randomLook(rnd) {
     scale: 0.92 + rnd() * 0.14,
   }
 }
+
+// Skis and poles for Nico, hidden until he skis.
+export function skiGear(h) {
+  const m = new T.MeshLambertMaterial({ color: 0xd8432f })
+  const pole = new T.MeshLambertMaterial({ color: 0x2c3036 })
+  const skis = new T.Group()
+  for (const x of [-0.13, 0.13]) {
+    const s = new T.Mesh(new T.BoxGeometry(0.1, 0.03, 1.7), m)
+    s.position.set(x, 0.02, 0.1)
+    const tip = new T.Mesh(new T.BoxGeometry(0.1, 0.03, 0.18), m)
+    tip.position.set(0, 0.05, 0.9)
+    tip.rotation.x = -0.45
+    s.add(tip)
+    skis.add(s)
+  }
+  skis.visible = false
+  h.root.add(skis)
+  const poles = h.arms.map((a) => {
+    const p = new T.Mesh(new T.CylinderGeometry(0.014, 0.014, 1.15, 5), pole)
+    p.position.set(0, -0.62 - 0.5, 0.06)
+    p.visible = false
+    a.add(p)
+    return p
+  })
+  return { skis, poles }
+}
+
+// Fixed poses: skiing (a crouch; lean is -1..1 into a turn, push poles when poling),
+// sitting on the chairlift, and riding a motorbike or pedalling a bicycle.
+export function pose(h, kind, dt, o = {}) {
+  h.arms[0].rotation.z = h.arms[1].rotation.z = 0
+  h.head.rotation.x = 0
+  h.body.rotation.z = 0
+  if (kind === 'ski') {
+    const tuck = o.tuck ? 1 : 0
+    h.torso.position.y = 0.86 - tuck * 0.12
+    h.torso.rotation.x = 0.32 + tuck * 0.4
+    h.head.rotation.x = -0.3 - tuck * 0.35
+    h.legs[0].rotation.x = h.legs[1].rotation.x = -0.28 - tuck * 0.2
+    h.body.rotation.z = -(o.lean || 0) * 0.35
+    if (o.push) {
+      h.phase += dt * 5
+      const s = Math.sin(h.phase)
+      h.arms[0].rotation.x = h.arms[1].rotation.x = -0.5 + s * 0.6
+    } else h.arms[0].rotation.x = h.arms[1].rotation.x = tuck ? -0.9 : -0.55
+    h.arms[0].rotation.z = -0.22
+    h.arms[1].rotation.z = 0.22
+    if (o.air) h.legs[0].rotation.x = h.legs[1].rotation.x = -0.6
+  } else if (kind === 'chair') {
+    h.torso.position.y = 0.92
+    h.torso.rotation.x = -0.05
+    h.legs[0].rotation.x = h.legs[1].rotation.x = -1.35
+    h.arms[0].rotation.x = h.arms[1].rotation.x = -0.35
+    h.arms[0].rotation.z = -0.15
+    h.arms[1].rotation.z = 0.15
+  } else {
+    // Riding: hands on the bars; on the bicycle the legs go round with the pedals.
+    const cycle = kind === 'cycle'
+    h.torso.position.y = 0.92
+    h.torso.rotation.x = cycle ? 0.28 : 0.42
+    h.head.rotation.x = cycle ? -0.2 : -0.35
+    h.arms[0].rotation.x = h.arms[1].rotation.x = cycle ? -1.05 : -1.15
+    h.arms[0].rotation.z = -0.12
+    h.arms[1].rotation.z = 0.12
+    if (cycle) {
+      const a = o.crank || 0
+      h.legs[0].rotation.x = -1.05 + Math.sin(a) * 0.38
+      h.legs[1].rotation.x = -1.05 - Math.sin(a) * 0.38
+    } else h.legs[0].rotation.x = h.legs[1].rotation.x = -1.2
+  }
+}

@@ -1,6 +1,7 @@
 // A road through a tropical valley. Positive distance runs west from the town.
 import * as T from 'three'
 import { basinMask } from './hollow.js'
+import { carve, setGround, pisteWeight, snowLine } from './snowpeak.js'
 const { sin, cos, abs, max, min, sqrt, PI } = Math
 export const start = -217,
   length = 660
@@ -56,7 +57,7 @@ const peaks = [
   [702, -93, 214, 160, 220],
   [748, -347, 239, 197, 194],
 ]
-export function landscape(x, z, west) {
+export function rawLandscape(x, z, west) {
   const t = start - x,
     dist = abs(z - bend(t))
   const rx = x + 36 * (noise(x * 0.014, z * 0.014) - 0.5) + 10 * (noise(x * 0.05, z * 0.03) - 0.5)
@@ -91,6 +92,12 @@ export function landscape(x, z, west) {
     if (m < 1) y = y * m
   }
   return max(-10, west ? y : y * 0.54)
+}
+// The ski run on Snowcap Peak is carved into the natural slope (snowpeak.js).
+setGround((x, z) => rawLandscape(x, z, true))
+export function landscape(x, z, west) {
+  const y = rawLandscape(x, z, west)
+  return west ? carve(x, z, y) : y
 }
 let rockMap
 function vegetation() {
@@ -147,6 +154,8 @@ function land(scene, x0, x1, z0, z1, spacing, west) {
   geo.computeVertexNormals()
   const tint = [],
     rock = new T.Color(0x716c63),
+    snow = new T.Color(0xf4f7fb),
+    groomed = new T.Color(0xffffff),
     grass = new T.Color(0x97b855),
     pine = new T.Color(0x38683a),
     c = new T.Color()
@@ -160,6 +169,14 @@ function land(scene, x0, x1, z0, z1, spacing, west) {
     c.lerp(rock, smooth((0.7 - up + v * 0.21 - 0.12) * 3.7)).multiplyScalar(
       (0.54 + 0.75 * seed(i, 2) + 0.32 * v) * (0.75 + 0.3 * up),
     )
+    if (west) {
+      // Snow above the snow line, except on the steepest rock; the ski run is groomed white.
+      const line = snowLine(x, z) + (v - 0.5) * 22
+      let k = smooth((h - line) / 14) * (1 - smooth((0.62 - up) * 5))
+      const run = pisteWeight(x, z)
+      if (run > 0.35 && h > 0.5) k = Math.max(k, smooth((run - 0.35) * 2.6))
+      if (k > 0) c.lerp(run > 0.5 ? groomed : snow, k).multiplyScalar(1 + 0.18 * k - 0.06 * k * seed(i, 5))
+    }
     tint.push(c.r, c.g, c.b)
   }
   geo.setAttribute('color', new T.Float32BufferAttribute(tint, 3))
