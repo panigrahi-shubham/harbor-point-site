@@ -1,6 +1,6 @@
 {
   "name": "harbor-point",
-  "version": "7.0.0",
+  "version": "8.0.0",
   "description": "Harbor Point phase 2: weapons, police on foot, shops and the Vera Kane story",
   "scripts": {
     "build": "node build.mjs",

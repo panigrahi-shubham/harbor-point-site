@@ -3,7 +3,16 @@ export const SAVE_KEY = 'harbor.save.v1'
 export const START_CASH = 200
 
 export function fresh() {
-  return { cash: START_CASH, done: {}, best: {}, weapons: {}, stats: { arrests: 0, knockouts: 0, earned: 0 } }
+  return {
+    cash: START_CASH,
+    done: {},
+    best: {},
+    weapons: {},
+    stats: { arrests: 0, knockouts: 0, earned: 0 },
+    owned: {},
+    garage: [],
+    day: 0,
+  }
 }
 
 export function load(storage = globalThis.localStorage) {
@@ -18,6 +27,10 @@ export function load(storage = globalThis.localStorage) {
       best: s.best && typeof s.best === 'object' ? s.best : {},
       weapons: s.weapons && typeof s.weapons === 'object' ? s.weapons : {},
       stats: { ...f.stats, ...(s.stats || {}) },
+      // v8: property, the garage and the day count. Older saves start with none.
+      owned: s.owned && typeof s.owned === 'object' ? s.owned : {},
+      garage: Array.isArray(s.garage) ? s.garage.filter((c) => c && typeof c.home === 'string') : [],
+      day: Number.isFinite(s.day) ? s.day : 0,
     }
   } catch {
     return fresh()

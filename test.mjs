@@ -358,3 +358,42 @@ console.log('Pass scenery placement passed.')
   assert.ok(job && H.inHollow(job.start.x, job.start.z))
 }
 console.log('Pine Hollow passed.')
+{
+  // v8 ownership: old saves load with no property; buying, income, the garage and the showroom.
+  const P = await import('./property.js')
+  const old = new Map([[Save.SAVE_KEY, JSON.stringify({ cash: 5000, done: { mountain: true }, weapons: { pistol: 10 }, stats: {} })]])
+  const s = Save.load({ getItem: (k) => old.get(k) })
+  assert.deepEqual(s.owned, {})
+  assert.deepEqual(s.garage, [])
+  assert.equal(s.day, 0)
+  assert.equal(s.done.mountain, true)
+  assert.equal(P.buyProperty(s, 'lodge') !== null, true, 'too expensive')
+  assert.equal(P.buyProperty(s, 'flat'), null)
+  assert.equal(s.cash, 3500)
+  assert.ok(P.buyProperty(s, 'flat').includes('already'))
+  // No businesses yet: a new day pays nothing.
+  assert.equal(P.payday(s), 0)
+  s.cash += 10000
+  assert.equal(P.buyProperty(s, 'diner'), null)
+  assert.equal(P.buyProperty(s, 'spray'), null)
+  assert.equal(P.payday(s), 500)
+  assert.equal(s.day, 2)
+  // The showroom delivers to the flat's garage, which holds three cars.
+  s.cash = 100000
+  for (let i = 0; i < 3; i++) assert.equal(P.buyCar(s, 'coupe').home.id, 'flat')
+  assert.equal(P.buyCar(s, 'sport').home, null, 'garage full: parked outside')
+  assert.ok(P.storeCar(s, 'flat', { paint: 1 }).includes('full'))
+  assert.equal(P.takeCar(s, 'flat', 0).model, 'coupe')
+  assert.equal(P.storeCar(s, 'flat', { paint: 0xffffff, model: null }), null)
+  assert.ok(P.storeCar(s, 'cabin', { paint: 1 }).includes('own'))
+  // Garage spots sit on the street in front of the door, not inside the building.
+  for (const h of P.HOMES)
+    for (const spot of P.garageSpots(h)) assert.ok(Math.hypot(spot.x - h.door[0], spot.z - h.door[1]) > 5)
+  // Round trip through storage keeps everything.
+  const mem = new Map()
+  Save.store(s, { setItem: (k, v) => mem.set(k, v) })
+  const back = Save.load({ getItem: (k) => mem.get(k) })
+  assert.deepEqual(back.owned, s.owned)
+  assert.equal(back.garage.length, 3)
+}
+console.log('Property, income, garage and old-save loading passed.')

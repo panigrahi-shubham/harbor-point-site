@@ -23,6 +23,8 @@ import { createArsenal, WEAPONS, SHOP } from './arsenal.js'
 import { createActors, gunFor } from './actors.js'
 import { createRunner } from './race.js'
 import { CONTACT } from './story.js'
+import { buildInteriors, ROOMS } from './interiors.js'
+import * as Prop from './property.js'
 import { wetRoad } from './wetroad.js'
 import { createReflections } from './reflect.js'
 import { wind } from './sway.js'
@@ -205,6 +207,7 @@ export function startGame(ctx) {
     const c = addParked(o)
     c.home = null
     c.temp = false
+    c.paint = paint
     wireCar(c)
     c.body.wakeUp()
     return c
@@ -639,7 +642,7 @@ export function startGame(ctx) {
       fallHurt = 0
     }
     for (const c of cars) {
-      c.power = HP.enginePower(c.hp)
+      c.power = HP.enginePower(c.hp) * (c.boost || 1)
       if (c.hp <= 0 && !c.burnt) {
         if (c.fire == null) {
           c.fire = clock
@@ -671,6 +674,7 @@ export function startGame(ctx) {
     if (r === 'busted' && !J.down) goDown('arrest')
     combatTick(dt)
     shopTick()
+    garageTick(dt)
     if (wanted.update(dt, police.seen) === 'cleared') {
       toast('You lost the police.', 2.2)
       audio.sfx('check')
@@ -932,8 +936,11 @@ export function startGame(ctx) {
   const GUNSHOP = { x: 23.5, z: -222, label: 'G', color: '#7ddc7a' }
   const RESPRAY = { x: -95, z: -218, label: 'S', color: '#ff8fd8' }
   let shopOpen = false,
-    sprayed = null
-  function shopItems() {
+    sprayed = null,
+    panelDef = null,
+    panelSpot = null
+  // The shop panel shows whatever the current counter sells: guns, supplies or cars.
+  function gunItems() {
     return SHOP.map((it) => {
       let ok = save.cash >= it.price,
         note = ''
@@ -950,10 +957,70 @@ export function startGame(ctx) {
       return { ...it, ok, note }
     })
   }
+  function buyGun(it) {
+    Save.charge(save, it.price)
+    if (it.weapon) {
+      arsenal.give(it.weapon, it.ammo)
+      arsenal.select(it.weapon)
+    } else if (it.for) arsenal.addAmmo(it.for, it.ammo)
+    else if (it.armor) health.armor = 100
+  }
+  const SUPPLIES = [
+    { id: 'snack', name: 'Trail mix and a soda', price: 8, heal: 20 },
+    { id: 'kit', name: 'First-aid kit', price: 45, heal: 60 },
+    { id: 'armor', name: 'Body armour', price: 250, armor: 100 },
+  ]
+  function supplyItems() {
+    return SUPPLIES.map((it) => {
+      let ok = save.cash >= it.price,
+        note = ''
+      if (it.heal && health.hp >= 100) {
+        ok = false
+        note = 'Not hurt'
+      }
+      if (it.armor && health.armor >= 100) {
+        ok = false
+        note = 'Full'
+      }
+      return { ...it, ok, note }
+    })
+  }
+  function buySupply(it) {
+    Save.charge(save, it.price)
+    if (it.heal) health.heal(it.heal)
+    if (it.armor) health.armor = 100
+  }
+  function carItems() {
+    const room = Prop.homes(save).some((h) => Prop.garageOf(save, h.id).length < Prop.GARAGE_SPACES)
+    return Prop.CARS.map((m) => ({
+      ...m,
+      ok: save.cash >= m.price,
+      note: room ? '' : '',
+      name: m.name + (m.armor >= 0.3 ? ' · tough' : m.power > 1 ? ' · fast' : ''),
+    }))
+  }
+  function buyCarItem(it) {
+    const r = Prop.buyCar(save, it.id)
+    if (r.error) return toast(r.error, 2)
+    if (r.home) toast('The ' + r.model.name + ' is waiting in your ' + r.home.name + ' garage.', 3.2)
+    else {
+      const c = spawnCar({ x: -944, z: -91.6, yaw: PI, paint: r.model.paint, clear: 4 })
+      fitModel(c, r.model.id)
+      c.temp = false
+      toast('The ' + r.model.name + ' is parked outside Hollow Motors. Buy a home to get a garage.', 3.6)
+    }
+  }
+  const PANELS = {
+    guns: { title: 'Dockside Supply', items: gunItems, buy: buyGun },
+    supplies: { title: 'General Store', items: supplyItems, buy: buySupply },
+    cars: { title: 'Hollow Motors showroom', items: carItems, buy: buyCarItem },
+  }
   function renderShop() {
+    if (!panelDef) return
+    $('#shop h3').textContent = panelDef.title
     const list = $('#shop .items')
     list.innerHTML = ''
-    shopItems().forEach((it, i) => {
+    panelDef.items().forEach((it, i) => {
       const b = document.createElement('button')
       b.disabled = !it.ok
       b.innerHTML = '<span><b>' + (i + 1) + '</b> ' + it.name + '</span><em>' + (it.note || Save.money(it.price)) + '</em>'
@@ -963,33 +1030,26 @@ export function startGame(ctx) {
     $('#shop .cash').textContent = Save.money(save.cash)
   }
   function buy(i) {
-    const it = shopItems()[i]
+    const it = panelDef && panelDef.items()[i]
     if (!it || !it.ok) return audio.sfx('empty')
-    Save.charge(save, it.price)
-    if (it.weapon) {
-      arsenal.give(it.weapon, it.ammo)
-      arsenal.select(it.weapon)
-    } else if (it.for) arsenal.addAmmo(it.for, it.ammo)
-    else if (it.armor) health.armor = 100
+    panelDef.buy(it)
     persist()
     audio.sfx('buy')
     renderShop()
   }
-  function openShop(v) {
+  function openShop(v, which = null) {
+    if (v) panelDef = PANELS[which] || panelDef
     if (shopOpen === v) return
     shopOpen = v
     document.body.classList.toggle('shopping', v)
     if (v) renderShop()
   }
-  $('#shop .close').onclick = () => {
-    openShop(false)
-    // Step out so the shop does not open again straight away.
-    jb.position.x -= 3
-  }
+  $('#shop .close').onclick = () => openShop(false)
   function shopTick() {
     const me = J.car ? J.car.body.position : jb.position
-    const inShop = !J.car && !J.down && mode === 'play' && Math.hypot(me.x - GUNSHOP.x, me.z - GUNSHOP.z) < 2.4
-    openShop(inShop)
+    // Walking away from the counter closes the panel.
+    const far = !panelSpot || Math.hypot(jb.position.x - panelSpot.wx, jb.position.z - panelSpot.wz) > 2.4
+    if (shopOpen && (!inside || J.car || J.down || mode !== 'play' || far)) openShop(false)
     // Respray: drive in to lose the stars, or to fix the car.
     const inSpray = J.car && Math.hypot(me.x - RESPRAY.x, me.z - RESPRAY.z) < 4.5
     if (!inSpray) {
@@ -1009,12 +1069,241 @@ export function startGame(ctx) {
     if (wanted.stars) {
       wanted.clear()
       const paint = ctx.paints[Math.floor(Math.random() * ctx.paints.length)]
-      if (!c.obj.userData.bar) c.obj.geometry = ctx.vehicle(paint)
+      if (!c.obj.userData.bar) {
+        c.obj.geometry = ctx.vehicle(paint)
+        c.paint = paint
+      }
     }
     c.hp = HP.CAR_HP
     c.fire = null
     audio.sfx('spray')
     toast(wanted.stars === 0 && price === 100 ? 'New paint. The police have lost track of you.' : 'Repaired. ' + Save.money(price) + '.', 3)
+  }
+
+  // ---------- Interiors and property ----------
+  const rooms = buildInteriors({ scene, phys, vehicle: ctx.vehicle, carMat: ctx.carMat })
+  // Front doors that open into a room. Positions are on the front step.
+  const DOORS = [
+    { room: 'gunshop', x: GUNSHOP.x, z: GUNSHOP.z, a: null },
+    { room: 'diner', x: -925, z: -105.3, a: 0 },
+    { room: 'store', x: -952, z: -105.3, a: 0 },
+    { room: 'motors', x: -950, z: -87.2, a: PI },
+    ...Prop.HOMES.map((h) => ({ room: h.id, x: h.door[0], z: h.door[1], a: h.door[2], home: h })),
+  ]
+  let inside = null,
+    insideDoor = null,
+    lastHour = null
+  const mapPos = new T.Vector3()
+  function nearSpot(r = 1.8) {
+    if (!inside) return null
+    let best = null,
+      bd = r
+    for (const s of inside.spots) {
+      const d = Math.hypot(jb.position.x - s.wx, jb.position.z - s.wz)
+      if (d < bd) {
+        bd = d
+        best = s
+      }
+    }
+    return best
+  }
+  function nearDoor() {
+    if (J.car || inside) return null
+    return DOORS.find((d) => Math.hypot(jb.position.x - d.x, jb.position.z - d.z) < (d.a === null ? 2.4 : 2)) || null
+  }
+  function nearSign() {
+    if (J.car || inside) return null
+    return Prop.BUSINESSES.find((b) => Math.hypot(jb.position.x - b.sign[0], jb.position.z - b.sign[1]) < 2) || null
+  }
+  function snapCamera(yaw, dist = 4.6, up = 2.3) {
+    headPos(newFocus)
+    focus.copy(newFocus)
+    controls.target.copy(focus)
+    cam.position.copy(focus).add(tmpV.set(-Math.sin(yaw) * dist, up, -Math.cos(yaw) * dist))
+    controls.update()
+  }
+  function fadeFlash() {
+    $('#fade').classList.add('on')
+    setTimeout(() => $('#fade').classList.remove('on'), 260)
+  }
+  function goInside(door) {
+    if (missions.view()) return toast('Finish the job first, or press X to give it up.', 2.4)
+    if (wanted.stars) return toast('Lose the police first.', 2)
+    if (door.home && !Prop.owns(save, door.home.id))
+      return buyHome(door.home)
+    const room = rooms[door.room]
+    inside = room
+    insideDoor = door
+    jb.position.set(room.entry.x, 0.4, room.entry.z)
+    jb.velocity.setZero()
+    J.yaw = room.entry.yaw
+    snapCamera(J.yaw)
+    env.state.indoors = true
+    fadeFlash()
+    audio.door()
+    toast(room.name, 1.6)
+  }
+  function goOutside() {
+    const d = insideDoor
+    inside = null
+    insideDoor = null
+    openShop(false)
+    env.state.indoors = false
+    const a = d.a === null ? 0 : d.a
+    const out = d.a === null ? { x: d.x, z: d.z } : Prop.doorFront([d.x, d.z, a], 1.2)
+    jb.position.set(out.x, 0.4, out.z)
+    jb.velocity.setZero()
+    J.yaw = a
+    snapCamera(J.yaw, 7, 3)
+    fadeFlash()
+    audio.door()
+  }
+  function buyHome(home) {
+    const err = Prop.buyProperty(save, home.id)
+    if (err) return toast(home.name + ' is for sale: ' + Save.money(home.price) + '. ' + err, 3)
+    persist()
+    audio.sfx('buy')
+    toast('You bought the ' + home.name + '. Sleep there to save, and park in its garage.', 4)
+  }
+  function buyBusiness(b) {
+    const err = Prop.buyProperty(save, b.id)
+    if (err) return toast(err, 2.4)
+    persist()
+    audio.sfx('buy')
+    toast('You own ' + b.name + '. It pays ' + Save.money(b.income) + ' every morning.', 4)
+  }
+  function useSpot(spot) {
+    if (spot.id === 'exit') return goOutside()
+    panelSpot = spot
+    if (spot.id === 'shop') return openShop(true, inside.id === 'gunshop' ? 'guns' : 'supplies')
+    if (spot.id === 'cars') return openShop(true, 'cars')
+    if (spot.id === 'eat') {
+      if (health.hp >= 100) return toast('“You look fine, hon. Come back hungry.”', 2.2)
+      if (save.cash < 15) return toast('Pie and coffee cost $15.', 2)
+      Save.charge(save, 15)
+      health.heal(100)
+      persist()
+      audio.sfx('buy')
+      return toast('Pie and coffee. Health restored for $15.', 2.4)
+    }
+    if (spot.id === 'sleep') {
+      const h = env.state.hour
+      env.setHour(7)
+      health.heal(100)
+      checkPayday(h)
+      lastHour = env.state.hour
+      persist()
+      fadeFlash()
+      return toast('You slept until 07:00. Game saved.', 3)
+    }
+  }
+  // Each morning at 06:00 the businesses you own pay out.
+  function checkPayday(prev) {
+    const now = env.state.hour
+    const step = (now - prev + 24) % 24
+    if (step <= 0 || step > 12) return
+    const k = (Prop.PAYDAY_HOUR - prev + 24) % 24
+    if (k > 0 && k <= step) {
+      const paid = Prop.payday(save)
+      persist()
+      if (paid) toast('Payday: your businesses earned ' + Save.money(paid) + '.', 3.5)
+    }
+  }
+  // Garages: cars you store wait at the kerb outside each home you own.
+  const garageCars = new Map()
+  let garageClock = 0
+  function fitModel(c, id) {
+    const m = Prop.CARS.find((k) => k.id === id)
+    c.model = id || null
+    c.armor = m ? m.armor : 0
+    c.boost = m ? m.power : 1
+  }
+  function garageTick(dt) {
+    garageClock -= dt
+    if (garageClock > 0) return
+    garageClock = 1
+    const me = J.car ? J.car.body.position : jb.position
+    for (const home of Prop.homes(save)) {
+      const near = Math.hypot(me.x - home.door[0], me.z - home.door[1]) < 150
+      const list = Prop.garageOf(save, home.id)
+      const spots = Prop.garageSpots(home)
+      list.forEach((entry, i) => {
+        const have = garageCars.get(entry)
+        if (near && !have && spots[i]) {
+          const s = spots[i]
+          const c = spawnCar({ x: s.x, z: s.z, yaw: s.yaw, paint: entry.paint, clear: 3 })
+          c.temp = false
+          c.garage = entry
+          fitModel(c, entry.model)
+          garageCars.set(entry, c)
+        } else if (!near && have && have !== J.car) {
+          removeCar(have)
+          garageCars.delete(entry)
+        }
+      })
+    }
+  }
+  // Driving a stored car out takes it out of the garage.
+  function takeFromGarage(c) {
+    if (!c.garage) return
+    save.garage = save.garage.filter((e) => e !== c.garage)
+    garageCars.delete(c.garage)
+    c.garage = null
+    persist()
+  }
+  function nearGarage() {
+    if (!J.car || inside) return null
+    const p = J.car.body.position
+    return (
+      Prop.homes(save).find((h) => {
+        const f = Prop.doorFront(h.door, 6.5)
+        return Math.hypot(p.x - f.x, p.z - f.z) < 9
+      }) || null
+    )
+  }
+  function storeInGarage(home) {
+    const c = J.car
+    if (c.obj.userData.bar || c.state === 'police') return toast('A police car would draw attention. Leave it somewhere else.', 2.6)
+    if (c.hp <= 0) return toast('This car is wrecked.', 2)
+    const err = Prop.storeCar(save, home.id, { paint: c.paint ?? c.obj.userData.paint ?? 0xbcc3c6, model: c.model })
+    if (err) return toast(err, 2.2)
+    exitCar()
+    removeCar(c)
+    garageClock = 0
+    persist()
+    audio.sfx('check')
+    toast('Stored in the ' + home.name + ' garage.', 2.4)
+  }
+  // E does whatever is nearest: a counter, a door, a sign, the garage, or a car.
+  function interact() {
+    if (!playing()) return toggleCar()
+    const spot = nearSpot()
+    if (spot) return useSpot(spot)
+    if (inside) return
+    const g = nearGarage()
+    if (g) return storeInGarage(g)
+    const door = nearDoor()
+    if (door) return goInside(door)
+    const sign = nearSign()
+    if (sign) return buyBusiness(sign)
+    toggleCar()
+  }
+  function propertyPrompt() {
+    const spot = nearSpot()
+    if (spot) return 'E to ' + spot.label
+    const g = nearGarage()
+    if (g) return 'E to store this car in your garage'
+    const door = nearDoor()
+    if (door) {
+      if (door.home && !Prop.owns(save, door.home.id)) return 'For sale: ' + door.home.name + ', ' + Save.money(door.home.price) + '. E to buy'
+      return 'E to go into ' + (door.home ? door.home.name : ROOMS[door.room].name)
+    }
+    const sign = nearSign()
+    if (sign)
+      return Prop.owns(save, sign.id)
+        ? 'You own ' + sign.name + ' (' + Save.money(sign.income) + ' a day)'
+        : 'For sale: ' + sign.name + ', ' + Save.money(sign.price) + ', earns ' + Save.money(sign.income) + ' a day. E to buy'
+    return ''
   }
 
   // Markers in the world and blips on the map.
@@ -1044,8 +1333,32 @@ export function startGame(ctx) {
     for (const a of actors.list)
       if (a.team === 'police' && a.mode !== 'down') blips.push({ x: a.x, z: a.z, color: '#6b9bff', kind: 'next', edge: false })
     blips.push({ ...HOSPITAL, edge: false }, { ...STATION, edge: false }, { ...GUNSHOP, edge: false }, { ...RESPRAY, edge: false })
-    if (!J.car) list.push({ ...GUNSHOP, r: 1.3, h: 3, color: 0x7ddc7a })
-    else list.push({ ...RESPRAY, r: 3.8, h: 4, color: 0xff8fd8 })
+    if (inside) {
+      // Indoors, the only markers are the counters and the way out.
+      const marks = inside.spots.map((s) => ({ x: s.wx, z: s.wz, y: 0.17, r: 0.5, h: 0.7, color: s.id === 'exit' ? 0x4f86a8 : 0xa8862a }))
+      effects.setMarkers(mode === 'play' ? marks : [], clock)
+      return
+    }
+    if (!J.car) {
+      list.push({ ...GUNSHOP, r: 1.3, h: 3, color: 0x7ddc7a })
+      for (const d of DOORS)
+        if (d.a !== null && (!d.home || Prop.owns(save, d.home.id))) list.push({ x: d.x, z: d.z, r: 0.9, h: 2.2, color: 0x9fd3ff })
+      for (const h of Prop.HOMES)
+        if (!Prop.owns(save, h.id)) list.push({ x: h.door[0], z: h.door[1], r: 1, h: 2.5, color: 0x6fe08a })
+      for (const b of Prop.BUSINESSES)
+        if (!Prop.owns(save, b.id)) list.push({ x: b.sign[0], z: b.sign[1], r: 1, h: 2.5, color: 0x6fe08a })
+    } else {
+      list.push({ ...RESPRAY, r: 3.8, h: 4, color: 0xff8fd8 })
+      for (const h of Prop.homes(save)) {
+        const f = Prop.doorFront(h.door, 6.5)
+        list.push({ x: f.x, z: f.z, r: 3, h: 1.5, color: 0x9fd3ff })
+      }
+    }
+    for (const h of Prop.HOMES)
+      blips.push({ x: h.door[0], z: h.door[1], label: Prop.owns(save, h.id) ? '⌂' : '$', color: Prop.owns(save, h.id) ? '#9fd3ff' : '#6fe08a', edge: false })
+    for (const b of Prop.BUSINESSES)
+      blips.push({ x: b.sign[0], z: b.sign[1], label: '$', color: Prop.owns(save, b.id) ? '#c9a63c' : '#6fe08a', edge: false })
+    blips.push({ x: -950, z: -88, label: 'C', color: '#5fa8ff', edge: false }, { x: -925, z: -105, label: 'D', color: '#ffb347', edge: false })
     effects.setMarkers(mode === 'play' ? list : [], clock)
   }
 
@@ -1169,7 +1482,7 @@ export function startGame(ctx) {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
       keys.add(e.code)
       if (e.repeat) return
-      if (k === 'e') toggleCar()
+      if (k === 'e') interact()
       if (k === 'q') kick()
       if (k === 'r') reset()
       if (k === 'x') missions.abandon()
@@ -1436,6 +1749,7 @@ export function startGame(ctx) {
       toast(cop ? '“Officer down! He took the patrol car!”' : '“Hey! That’s my car!”', 2.2)
     }
     J.car = c
+    takeFromGarage(c)
     audio.door()
     resize()
     c.state = c.state === 'parked' ? 'driven' : c.state
@@ -1819,6 +2133,15 @@ export function startGame(ctx) {
     }
 
     env.update(dt, !paused)
+    // Indoors: soft, even light whatever the hour, and no sun through the roof.
+    if (inside) {
+      ctx.sun.intensity *= 0.2
+      ctx.hemi.intensity = 1.15
+      ctx.hemi.color.set(0xfff1dc)
+      ctx.hemi.groundColor.set(0x8a7a66)
+    }
+    if (lastHour !== null) checkPayday(lastHour)
+    lastHour = env.state.hour
     const lights = env.state.lights
     const atPlayer = J.car?.body.position || jb.position
     audio.tick(
@@ -1968,9 +2291,11 @@ export function startGame(ctx) {
         prompt = up.y < 0.4 ? 'Upside down. Press R to flip the car' : J.car.hp <= 0 ? 'The car is on fire! Press E to get out' : ''
       } else if (J.inWater) prompt = 'Swimming. Head back to the beach'
       else {
-        const c = nearestCar()
-        if (c) prompt = c.state === null ? 'E to take this car' : 'E to drive'
+        prompt = propertyPrompt()
+        const c = !prompt && !inside && nearestCar()
+        if (c) prompt = c.state === null ? 'E to take this car' : c.garage ? 'E to take your car' : 'E to drive'
       }
+      if (J.car && !prompt) prompt = propertyPrompt()
     }
     if ($('#prompt').textContent !== prompt) $('#prompt').textContent = prompt
     $('#prompt').classList.toggle('on', !!prompt)
@@ -2005,7 +2330,8 @@ export function startGame(ctx) {
     }
     markersAndBlips()
     hudTick(paused ? 0 : dt)
-    panel.draw(mode, J, env, atPlayer, cam, cars, clock, paused, blips)
+    if (insideDoor) mapPos.set(insideDoor.x, 0, insideDoor.z)
+    panel.draw(mode, J, env, insideDoor ? mapPos : atPlayer, cam, cars, clock, paused, blips)
     // Field of view widens with speed in the chase view.
     const kmh = mode === 'play' && J.car ? Math.abs(J.car.vf || 0) : 0
     const fov = baseFov + (J.car && !inSeat ? Math.min(9, Math.max(0, kmh - 8) * 0.27) : 0)
@@ -2170,7 +2496,7 @@ export function startGame(ctx) {
   }
   $('#tfire').onpointerup = $('#tfire').onpointercancel = () => (touch.fire = false)
   $('#tgun').onclick = () => arsenal.cycle()
-  $('#tcar').onclick = toggleCar
+  $('#tcar').onclick = () => interact()
   $('#tkick').onclick = kick
 
   // ---------- Start ----------
@@ -2205,8 +2531,15 @@ export function startGame(ctx) {
     poles,
     quickDrive,
     scenery: ctx.scenery,
+    doors: ctx.doors,
     wet,
     toggleCar,
+    interact,
+    rooms,
+    property: Prop,
+    get inside() {
+      return inside
+    },
     passCar,
     env,
     setMode,

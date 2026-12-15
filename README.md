@@ -1,6 +1,35 @@
-# Harbor Point v7.0 · Pine Hollow
+# Harbor Point v8.0 · Property
 
-Open **Harbor-Point-v7.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+Open **Harbor-Point-v8.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+
+## v8: walk-in interiors and property
+
+- **Interiors.** Walk up to a door and press **E** to go inside. The rooms are the Dockside Supply gun shop, the Hollow Diner, the General Store, the Hollow Motors showroom, and two homes. Inside, glowing rings mark the counters and the way out.
+  - At the gun shop counter you buy guns, ammo and armour.
+  - At the diner, pie and coffee restore your health for $15.
+  - The General Store sells snacks, first-aid kits and body armour.
+  - At Hollow Motors you buy cars.
+- **Homes.** Green markers and **$** blips show what is for sale. The **Harbor Heights flat** costs $1,500 and the **Pine Hollow cabin** costs $2,500. Inside your home, sleep in the bed to skip to 07:00, heal fully and save.
+- **Businesses.** Buy a business at its for-sale sign:
+
+  | Business | Price | Pays every morning at 06:00 |
+  | --- | --- | --- |
+  | Spray & Go | $4,000 | $200 |
+  | Hollow Diner | $6,000 | $300 |
+  | Hollow Sawmill | $9,000 | $450 |
+  | Pine Lodge | $12,000 | $650 |
+
+- **Garage.** Each home has three parking spaces at the kerb outside. Drive any car there (police cars excepted) and press **E** to store it. Stored cars wait outside whenever you come home. Drive one away and it leaves the garage.
+- **Hollow Motors cars.** New cars go straight to a free garage space. If you have no free space, the car is parked outside the showroom.
+
+  | Car | Price | Notes |
+  | --- | --- | --- |
+  | Hollow Coupe | $1,200 | |
+  | Ridge Estate | $1,800 | |
+  | Pine Ranger | $3,500 | Tough |
+  | Summit Sport | $6,500 | Fast |
+
+- **Saves.** Your v7 save still loads; it simply starts with no property.
 
 ## v7: Pine Hollow and better graphics
 
@@ -78,7 +107,7 @@ Streetlights break when struck by a moving physics car. The pole falls, sparks s
 | W A S D or arrows | Walk relative to the camera, or accelerate, reverse and steer |
 | Shift | Run or increase the car's top speed |
 | Space | Jump on foot, use the handbrake in a car, or pause in Explore |
-| E | Enter a nearby parked or stopped car, or get out |
+| E | Use what is nearest: a counter, a door, a for-sale sign, your garage, or a car (get in or out) |
 | X | Give up the current job |
 | 1 / 2 / 3, Tab | Fists, pistol, SMG, or the next weapon |
 | Left mouse or F | Fire |
@@ -118,7 +147,7 @@ npm test
 npm run build
 ```
 
-The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover weapons and reloading, bullet hits, body armour, story unlocking, the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The tests also check that the pass scenery stays off the road, and that Pine Hollow is flat, reachable by road and holds its job. The build creates Harbor-Point-v7.html. Set `DEBUG=1` for an unminified build.
+The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover weapons and reloading, bullet hits, body armour, story unlocking, the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The tests also check that the pass scenery stays off the road, and that Pine Hollow is flat, reachable by road and holds its job. They also cover buying property, daily income, the garage, the showroom and loading older saves. The build creates Harbor-Point-v8.html. Set `DEBUG=1` for an unminified build.
 
 | File | Purpose |
 | --- | --- |
@@ -148,6 +177,8 @@ The tests check the road surface and lane clearance, simulate a vehicle hitting 
 | hollow.js, village.js | Pine Hollow's layout data, and the village itself |
 | reflect.js | The sky reflection map for car paint and glass |
 | sway.js, birds.js | Wind sway for trees and grass, and the bird flocks |
+| interiors.js | The walk-in rooms, their furniture and shopkeepers |
+| property.js | Homes, businesses, income, the garage and the car showroom |
 | test.mjs, build.mjs | Physics checks and single-file build |
 
 Three.js and cannon-es are distributed under the MIT license. Both license texts are included in the ZIP and in the HTML bundle.

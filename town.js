@@ -623,7 +623,13 @@ function roof(x, z, w, d, y, h, c, hip = false, wall = 0xe1d5bc) {
   ])
     line(i, j, 0.102, hip ? light(c, 1.27) : 0xe2dac8)
 }
+// Every front door in the world, for walk-in interiors: [x, z, facing angle].
+const doors = []
 function entry(x, z, y = 0, trim = 0xe5dfca) {
+  {
+    const d = p(x, 0, z + 1.2)
+    doors.push([+d.x.toFixed(2), +d.z.toFixed(2), +angle.toFixed(4)])
+  }
   B(x, y + 1.43, z, 1.47, 2.56, 0.21, trim)
   B(x, y + 1.39, z + 0.14, 1.15, 2.34, 0.16, 0x463d34)
   B(x, y + 1.9, z + 0.23, 0.82, 0.85, 0.05, 0x2c4151)
@@ -1415,4 +1421,5 @@ startGame({
   ],
   OrbitControls,
   scenery,
+  doors,
 })

@@ -369,7 +369,7 @@ export function createEnvironment(ctx) {
       .multiplyScalar(sunUp * (1 - w.cloud * 0.85))
     sky.position.copy(cam.position)
     scene.fog.color.copy(hor)
-    scene.fog.density = w.fog
+    scene.fog.density = state.indoors ? 0.0005 : w.fog
 
     stars.position.copy(cam.position)
     stars.material.uniforms.opacity.value = smooth(0.55, 0.95, night) * (1 - w.cloud * 0.9)
@@ -405,10 +405,10 @@ export function createEnvironment(ctx) {
       m.uniforms.center.value.copy(cam.position)
       m.uniforms.wind.value.set(w.wind * 2, w.wind * 0.8)
     }
-    rain.uniforms.amount.value = w.rain
+    rain.uniforms.amount.value = state.indoors ? 0 : w.rain
     rain.uniforms.tint.value.set(0xb9c7d6).multiplyScalar(lerp(1, 0.45, night))
-    snow.uniforms.amount.value = w.snow
-    if (w.storm > 0.6 && running) {
+    snow.uniforms.amount.value = state.indoors ? 0 : w.snow
+    if (w.storm > 0.6 && running && !state.indoors) {
       nextStrike -= dt
       if (nextStrike < 0) {
         nextStrike = 4 + Math.random() * 9
