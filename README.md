@@ -1,6 +1,26 @@
-# Harbor Point v9.0 · Snow and bikes
+# Harbor Point v10.0 · Turf, heat and radio
 
-Open **Harbor-Point-v9.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+Open **Harbor-Point-v10.html** in a browser with WebGL 2 and hardware acceleration. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline. For the best frame rate, use a desktop computer with a GPU.
+
+## v10: drive-bys, five stars, turf wars, the radio and Marta Lund
+
+- **Drive-by shooting.** With the pistol or SMG selected, fire from any car or bike. Shots leave through the side window facing the target, and on a bike Nico points the gun out to the side. Press **1** to put the gun away so the left mouse button only turns the camera.
+- **Five-star wanted level.** Heat now builds to five stars.
+  - **Four stars:** dark tactical cars join the chase. Each carries three armoured officers with rifles.
+  - **Five stars:** a police helicopter flies in. It circles overhead with a searchlight while a marksman shoots from the door. It sees you from far away unless you get under cover. Shoot it down and the next one takes 45 seconds to arrive.
+  - Spray & Go won't help you at four stars or more.
+- **Gang turf.** The Gulls hold three street corners in town: Docklands, Harbor Heights and Old Town. They show as red circles on the minimap. Walk up to the lookouts or shoot one, and a turf war starts. Beat three waves inside the zone; the last wave brings a tougher leader. Walk away or get knocked out and the war is lost. A corner you take turns green, pays $400 at once and pays a cut every morning at 06:00 along with your businesses.
+- **Car radio.** Three stations of original music, made up as it plays:
+  - **Harbor FM:** lo-fi and soft keys.
+  - **Pulse 99:** night-drive synth.
+  - **Timber Country:** porch strings and brushes.
+
+  Press **B** in a car to change station or turn the radio off. Stations keep playing while you listen to another, and each changes key every few minutes. Your choice is saved.
+- **New story: Marta Lund.** Marta runs the Pine Lodge on Pine Hollow's main street (the **M** marker). Her missions run alongside Vera Kane's:
+  1. **First Tracks:** ride the chairlift and ski through four gates in under 25 seconds.
+  2. **Mountain Post:** carry medicine to the clinic in Harbor Point on Marta's Trail Bike within 110 seconds. Don't come off the bike.
+  3. **Gull Season:** clear the Gulls out of the sawmill yard, then take down their boss Rook and the crew. The sawmill yard becomes your turf.
+- **Saves.** Your v9 save still loads.
 
 ## v9: Snowcap Peak, skiing and bikes
 
@@ -130,9 +150,10 @@ Streetlights break when struck by a moving physics car. The pole falls, sparks s
 | E | Use what is nearest: a counter, a door, a for-sale sign, your garage, the chairlift, or a car or bike (get on or off) |
 | X | Give up the current job |
 | 1 / 2 / 3, Tab | Fists, pistol, SMG, or the next weapon |
-| Left mouse or F | Fire |
+| Left mouse or F | Fire, on foot or from a car or bike |
 | C | Toggle the hood camera in a car |
 | Q | Kick a prop or shove a car |
+| B | Change the radio station in a car |
 | R | Return Nico to the promenade, flip a car upright, or go back to the top of the ski run |
 | M | Mute or restore the sound |
 | V | Switch between Enhanced and Classic graphics |
@@ -167,7 +188,7 @@ npm test
 npm run build
 ```
 
-The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover weapons and reloading, bullet hits, body armour, story unlocking, the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The tests also check that the pass scenery stays off the road, and that Pine Hollow is flat, reachable by road and holds its job. They also cover buying property, daily income, the garage, the showroom and loading older saves. They check that the ski run falls all the way down into the village, that the skiing model gets a skier to the bottom, and that bikes can be bought and stored. The build creates Harbor-Point-v9.html. Set `DEBUG=1` for an unminified build.
+The tests check the road surface and lane clearance, simulate a vehicle hitting a streetlight and passing through its former position, and check the gearbox model's rev range, upshifts and gear hysteresis. They also cover weapons and reloading, bullet hits, body armour, story unlocking, the wanted level, health and car damage rules, saving, the road graph, AI route following, and a scripted run through the missions. The tests also check that the pass scenery stays off the road, and that Pine Hollow is flat, reachable by road and holds its job. They also cover buying property, daily income, the garage, the showroom and loading older saves. They check that the ski run falls all the way down into the village, that the skiing model gets a skier to the bottom, and that bikes can be bought and stored. They also cover the five-star wanted level, turf wars and turf income, the radio stations' music, and the order of Marta Lund's missions. The build creates Harbor-Point-v10.html. Set `DEBUG=1` for an unminified build.
 
 | File | Purpose |
 | --- | --- |

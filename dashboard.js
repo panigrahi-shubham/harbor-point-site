@@ -115,7 +115,27 @@ export function dashboard({ $, shore, streets, rows }) {
       cr = Math.cos(rot),
       sr = Math.sin(rot)
     k.setTransform(1, 0, 0, 1, 0, 0)
+    // Turf zones first, as tinted circles under everything else.
     for (const b of blips || []) {
+      if (b.kind !== 'zone') continue
+      const dx = (b.x - x) * 1.94,
+        dz = (b.z - z) * 1.94
+      const sx = dx * cr - dz * sr + 180,
+        sy = dx * sr + dz * cr + 180
+      if (Math.hypot(sx - 180, sy - 180) > 152 + b.r * 1.94) continue
+      k.globalAlpha = 0.28
+      k.fillStyle = b.color
+      k.beginPath()
+      k.arc(sx, sy, b.r * 1.94, 0, 6.284)
+      k.fill()
+      k.globalAlpha = 0.8
+      k.lineWidth = 2
+      k.strokeStyle = b.color
+      k.stroke()
+      k.globalAlpha = 1
+    }
+    for (const b of blips || []) {
+      if (b.kind === 'zone') continue
       const dx = (b.x - x) * 1.94,
         dz = (b.z - z) * 1.94
       let sx = dx * cr - dz * sr,

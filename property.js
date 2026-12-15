@@ -1,6 +1,7 @@
 // Ownership: homes with a garage, businesses that pay out every morning, and cars from the
 // Hollow Motors showroom. Pure data and rules, so they can be tested without a browser.
 import { charge, earn } from './save.js'
+import { turfIncome } from './turf.js'
 
 // door: [x, z, facing]; the front of a building faces (sin facing, cos facing).
 export const HOMES = [
@@ -56,7 +57,8 @@ export function buyProperty(save, id) {
 }
 
 export function dailyIncome(save) {
-  return BUSINESSES.reduce((n, b) => n + (owns(save, b.id) ? b.income : 0), 0)
+  // Turf taken from the Gulls pays a cut too.
+  return BUSINESSES.reduce((n, b) => n + (owns(save, b.id) ? b.income : 0), 0) + turfIncome(save)
 }
 // Called when the clock passes the payday hour: a new day, and the businesses pay out.
 export function payday(save) {

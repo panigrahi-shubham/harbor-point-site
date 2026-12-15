@@ -10,6 +10,7 @@ export const LOOKS = {
   police: { skin: 0xc68e6a, hair: 0x1b1511, top: 0x1d3557, shirt: 0xe9eef5, legs: 0x1a2433, shoes: 0x111111, cap: 0x14243d },
   gang: { skin: 0x9a6543, hair: 0x111111, top: 0x7b2d26, shirt: 0x2b2b2b, legs: 0x2a2a2e, shoes: 0xe8e6e0, cap: 0x7b2d26 },
   guard: { skin: 0xe0b08a, hair: 0x4a3626, top: 0x3c4a3a, shirt: 0xd9d4c5, legs: 0x2e3329, shoes: 0x111111, cap: 0x2e3329 },
+  tactical: { skin: 0xb07a55, hair: 0x1b1511, top: 0x2a3038, shirt: 0x1c2026, legs: 0x22272d, shoes: 0x111111, cap: 0x14171b },
   courier: { skin: 0x8d5a3b, hair: 0x1b1511, top: 0xd99b3a, shirt: 0x222222, legs: 0x2f3b52, shoes: 0x1c1d20 },
 }
 const gunGeo = new T.BoxGeometry(0.07, 0.12, 0.3),
@@ -26,8 +27,8 @@ export function createActors({ scene, phys }) {
   const list = []
   const eye = new T.Vector3(),
     at = new T.Vector3()
-  function spawn({ x, z, team, hp = 60, hostile = false, accuracy = 0.5, damage = 7, rate = 0.7, range = 34, yaw = 0 }) {
-    const h = makeHuman(LOOKS[team] || LOOKS.gang)
+  function spawn({ x, z, team, look, hp = 60, hostile = false, accuracy = 0.5, damage = 7, rate = 0.7, range = 34, yaw = 0 }) {
+    const h = makeHuman(LOOKS[look || team] || LOOKS.gang)
     gunFor(h)
     scene.add(h.root)
     const a = {

@@ -2,10 +2,11 @@
 // ram them when close, and arrest them once they are boxed in or stopped on foot.
 import * as T from 'three'
 import { createPilot, steerTo, nextOnRoute, routeSpeed, laneTarget, avoid } from './pilot.js'
-import { UNITS } from './wanted.js'
+import { UNITS, TACTICAL } from './wanted.js'
 import { G } from './physics.js'
 
-export const POLICE_PAINT = 0xf2f4f6
+export const POLICE_PAINT = 0xf2f4f6,
+  TACTICAL_PAINT = 0x232a33
 const barGeo = new T.BoxGeometry(0.34, 0.12, 0.62),
   stripeGeo = new T.BoxGeometry(2.3, 0.2, 1.84),
   red = new T.MeshBasicMaterial({ color: 0xff2a2a }),
@@ -39,7 +40,7 @@ export function createPolice({ roads, spawnCar, removeCar, drive, phys, cam, car
     tmp.set(x, 1, z).project(cam)
     return tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1
   }
-  function spawn(player) {
+  function spawn(player, stars) {
     // A road node out of sight, 80 to 170 m away by road.
     const goal = roads.nearest(player.x, player.z)
     const options = roads.nodes.filter((n) => {
@@ -52,10 +53,12 @@ export function createPolice({ roads, spawnCar, removeCar, drive, phys, cam, car
     if (!route) return null
     const ahead = route[1] || goal
     const yaw = Math.atan2(-(ahead.z - n.z), ahead.x - n.x)
-    const c = spawnCar({ x: n.x, z: n.z, yaw, paint: POLICE_PAINT, police: true, clear: 8 })
+    const tactical = stars >= TACTICAL && units.filter((u) => u.c.tactical).length < 2
+    const c = spawnCar({ x: n.x, z: n.z, yaw, paint: tactical ? TACTICAL_PAINT : POLICE_PAINT, police: true, clear: 8 })
     if (!c) return null
     c.state = 'police'
-    c.armor = 0.5
+    c.armor = tactical ? 0.3 : 0.5
+    c.tactical = tactical
     c.pilot = createPilot()
     c.route = route.map((r) => ({ x: r.x, z: r.z }))
     c.idx = 0
@@ -102,7 +105,7 @@ export function createPolice({ roads, spawnCar, removeCar, drive, phys, cam, car
     spawnT -= dt
     if (active.length < UNITS[stars] && spawnT <= 0) {
       spawnT = 2.5
-      spawn(player)
+      spawn(player, stars)
     }
     // Officers see the player up close, or farther with a clear view.
     seenT -= dt

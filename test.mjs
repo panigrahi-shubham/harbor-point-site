@@ -113,8 +113,11 @@ import { createMissions, MISSIONS } from './missions.js'
   assert.equal(w.add(0.5, 'jack', 3, 1), false, 'cooldown blocks repeat')
   assert.equal(w.add(1, 'ped', 3, 1), true)
   assert.equal(w.stars, 1)
-  w.add(5, 'ram', 3, 2)
-  assert.equal(w.stars, 3, 'capped at three stars')
+  w.add(2, 'ram', 3, 2)
+  assert.equal(w.stars, 3)
+  w.add(9, 'ram2', 3, 2)
+  assert.equal(w.stars, 5, 'capped at five stars')
+  w.set(3)
   for (let t = 0; t < evadeTime(3) - 1; t += 0.5) assert.equal(w.update(0.5, false), null)
   w.update(0.5, true)
   assert.equal(w.unseen, 0, 'being seen resets the escape timer')
@@ -122,7 +125,8 @@ import { createMissions, MISSIONS } from './missions.js'
   for (let t = 0; t <= evadeTime(3) + 0.5 && !cleared; t += 0.5) cleared = w.update(0.5, false)
   assert.equal(cleared, 'cleared')
   assert.equal(w.stars, 0)
-  assert.deepEqual(UNITS.length, 4)
+  assert.deepEqual(UNITS.length, 6)
+  assert.ok(evadeTime(5) > evadeTime(3))
 }
 // Health: hits, knockout, regeneration up to half.
 {
@@ -225,7 +229,9 @@ import { createMissions, MISSIONS } from './missions.js'
     canStart: () => true,
   }
   const m = createMissions(api)
-  assert.equal(m.starts().length, MISSIONS.length)
+  // The jobs, plus the first of Marta's missions, which is open from the start.
+  assert.equal(m.starts().length, MISSIONS.length + 1)
+  assert.equal(m.starts().at(-1).contact, 'M')
   const def = MISSIONS.find((d) => d.id === 'mountain')
   pos = def.start
   m.update(0.1)
@@ -465,3 +471,51 @@ console.log('Property, income, garage and old-save loading passed.')
   assert.equal(Save.load({ getItem: () => JSON.stringify({ cash: 10, skiBest: 41.5 }) }).skiBest, 41.5)
 }
 console.log('Snowcap Peak, skiing and bikes passed.')
+{
+  // v10: turf wars, turf income, the radio's music, and Marta's story arc.
+  const Turf = await import('./turf.js')
+  const P = await import('./property.js')
+  const w = Turf.createWar(Turf.findTurf('docklands'))
+  assert.equal(w.tick(1, 3, true), null, 'fighting the first wave')
+  assert.equal(w.tick(1, 0, true), null, 'a short pause between waves')
+  assert.equal(w.tick(2, 0, true), 'wave')
+  assert.equal(w.wave, 1)
+  w.tick(3, 0, true)
+  assert.equal(w.wave, 2)
+  assert.equal(w.tick(3, 0, true), 'won')
+  const away = Turf.createWar(Turf.findTurf('oldtown'))
+  for (let i = 0; i < 8; i++) away.tick(1, 2, false)
+  assert.equal(away.tick(1, 2, false), 'lost', 'walking away loses the war')
+  // Turf pays at payday along with businesses; old saves have none.
+  const s = Save.load({ getItem: () => JSON.stringify({ cash: 0, skiBest: 20 }) })
+  assert.deepEqual(s.turf, {})
+  Turf.takeTurf(s, 'docklands')
+  Turf.takeTurf(s, 'sawmill')
+  assert.equal(P.payday(s), 150 + 250)
+  // Zones do not overlap each other or the job markers.
+  for (const a of Turf.TURFS)
+    for (const b of Turf.TURFS) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > a.r + b.r)
+  for (const m of MISSIONS) for (const t of Turf.TURFS) assert.ok(Math.hypot(m.start.x - t.x, m.start.z - t.z) > t.r + 5, m.id + ' clear of ' + t.id)
+  // Radio: every station plays drums, bass and chords each bar, the same way every time.
+  const { STATIONS, stepNotes } = await import('./radio.js')
+  for (const st of STATIONS) {
+    const kinds = new Set()
+    for (let i = 0; i < 64; i++) for (const n of stepNotes(st, i)) kinds.add(n[0])
+    for (const k of ['kick', 'bass', 'pad']) assert.ok(kinds.has(k), st.name + ' has ' + k)
+    assert.deepEqual(stepNotes(st, 777), stepNotes(st, 777))
+    let lead = 0
+    for (let i = 0; i < 16 * 32; i++) lead += stepNotes(st, i).filter((n) => n[0] === 'lead').length
+    assert.ok(lead > 20, st.name + ' has a melody')
+  }
+  // Marta's arc: one at a time, in order, alongside Vera's.
+  const { STORY } = await import('./story.js')
+  const arc = STORY.filter((d) => d.arc === 'snow')
+  assert.deepEqual(arc.map((d) => d.id), ['firsttracks', 'mountainpost', 'gullseason'])
+  const save = Save.fresh()
+  assert.equal(arc[0].requires(save), true)
+  assert.equal(arc[1].requires(save), false)
+  save.done.firsttracks = true
+  assert.equal(arc[1].requires(save), true)
+  assert.equal(arc[2].requires(save), false)
+}
+console.log('Turf wars, radio and the Snowcap story passed.')

@@ -13,6 +13,8 @@ export function fresh() {
     garage: [],
     day: 0,
     skiBest: 0,
+    turf: {},
+    radio: 0,
   }
 }
 
@@ -34,6 +36,9 @@ export function load(storage = globalThis.localStorage) {
       day: Number.isFinite(s.day) ? s.day : 0,
       // v9: best time down the ski run.
       skiBest: Number.isFinite(s.skiBest) && s.skiBest > 0 ? s.skiBest : 0,
+      // v10: turf taken from the Gulls, and the last radio station.
+      turf: s.turf && typeof s.turf === 'object' ? s.turf : {},
+      radio: Number.isInteger(s.radio) ? s.radio : 0,
     }
   } catch {
     return fresh()

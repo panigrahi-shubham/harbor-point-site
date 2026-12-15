@@ -304,13 +304,19 @@ export function createMissions(api) {
     starts() {
       if (active) return []
       // Each story mission shows once it is unlocked; only the next one to play is offered.
-      const story = STORY.find((d) => d.requires(api.save) && !api.save.done[d.id]) || STORY.filter((d) => api.save.done[d.id]).at(-1)
-      return [...MISSIONS, ...(story && story.requires(api.save) ? [story] : [])].map((d) => ({
+      // Each story arc (Vera's in town, Marta's in Pine Hollow) offers its next mission.
+      const arcs = {}
+      for (const d of STORY) (arcs[d.arc || 'vera'] ||= []).push(d)
+      const stories = Object.values(arcs)
+        .map((list) => list.find((d) => d.requires(api.save) && !api.save.done[d.id]) || list.filter((d) => api.save.done[d.id]).at(-1))
+        .filter((d) => d && d.requires(api.save))
+      return [...MISSIONS, ...stories].map((d) => ({
         ...d.start,
         id: d.id,
         done: !!api.save.done[d.id],
         title: d.title,
         story: !!d.story,
+        contact: d.contact || (d.story ? 'V' : ''),
       }))
     },
     start(def) {

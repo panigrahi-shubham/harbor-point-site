@@ -18,6 +18,10 @@ import { drive } from './drive.js'
 import { buildRoads } from './roads.js'
 import { createWanted } from './wanted.js'
 import { createPolice, liveried } from './police.js'
+import { createHeli } from './heli.js'
+import { createRadio, STATIONS as RADIO } from './radio.js'
+import { TACTICAL } from './wanted.js'
+import { TURFS, WAVES, TAKE_REWARD, ownsTurf, takeTurf, createWar, findTurf } from './turf.js'
 import { createRace } from './race.js'
 import { createMissions } from './missions.js'
 import { createEffects } from './effects.js'
@@ -62,6 +66,7 @@ export function startGame(ctx) {
   renderer.shadowMap.autoUpdate = false
 
   const audio = soundscape($)
+  const radio = createRadio(audio)
   const fx = createFX(renderer, scene, cam)
   let baseFov = cam.fov
   const panel = dashboard(ctx)
@@ -538,6 +543,7 @@ export function startGame(ctx) {
   const effects = createEffects(scene, cam, renderer)
   const roads = buildRoads()
   const save = Save.load()
+  radio.set(save.radio >= 0, Math.max(0, save.radio))
   const arsenal = createArsenal(save.weapons)
   const persist = () => {
     save.weapons = { ...arsenal.owned }
@@ -546,6 +552,7 @@ export function startGame(ctx) {
   const health = HP.createHealth()
   const wanted = createWanted()
   const police = createPolice({ roads, spawnCar, removeCar, drive, phys, cam, cars })
+  const heli = createHeli(scene)
   const actors = createActors({ scene, phys })
   const runners = []
   const heroGun = gunFor(hero)
@@ -622,13 +629,19 @@ export function startGame(ctx) {
       race = null
     },
     freeze: (v) => (frozen = v),
-    giveWeapon(id, rounds) {
+    giveWeapon(id, rounds, from = CONTACT) {
       const first = arsenal.give(id, rounds)
       arsenal.select(id)
       persist()
-      toast((first ? CONTACT + ' hands you a ' : 'Picked up ammo for the ') + WEAPONS[id].name.toLowerCase() + '. Aim with the mouse, hold the left button or F to fire.', 4)
+      toast((first ? from + ' hands you a ' : 'Picked up ammo for the ') + WEAPONS[id].name.toLowerCase() + '. Aim with the mouse, hold the left button or F to fire.', 4)
     },
     spawnActors: (list) => list.map((o) => actors.spawn(o)),
+    spawnBike: (o) => spawnBike(o),
+    ski: () => J.ski,
+    takeTurf(id) {
+      takeTurf(save, id)
+      toast(findTurf(id).name + ' is your turf now. It pays every morning.', 3)
+    },
     releaseActors(list) {
       for (const a of list) {
         a.leaving = a.mode !== 'down'
@@ -681,6 +694,7 @@ export function startGame(ctx) {
     health.revive()
     wanted.clear()
     police.clear()
+    heli.reset()
     const paid = Save.charge(save, d.fee)
     actors.clearTeam('police')
     if (d.kind === 'arrest' && arsenal.owned && Object.keys(arsenal.owned).length) {
@@ -744,10 +758,20 @@ export function startGame(ctx) {
       speed: J.car ? Math.abs(J.car.vf || 0) : Math.hypot(jb.velocity.x, jb.velocity.z),
     })
     if (r === 'busted' && !J.down) goDown('arrest')
+    heli.update(dt, {
+      stars: J.down ? 0 : wanted.stars,
+      player: { x: me.x, y: J.ski ? me.y : J.car ? me.y - 0.5 : me.y, z: me.z },
+      clear: (a, b) => !inside && !phys.rayHit(a, b, G.STATIC),
+      shoot: heliShot,
+      crash: heliCrash,
+      ground: (x, z) => (x < -222 ? Math.max(0.17, landscape(x, z, true)) : 0.17),
+      night: env.state.night,
+    })
     combatTick(dt)
+    turfTick(dt)
     shopTick()
     garageTick(dt)
-    if (wanted.update(dt, police.seen) === 'cleared') {
+    if (wanted.update(dt, police.seen || heli.h.seen) === 'cleared') {
       toast('You lost the police.', 2.2)
       audio.sfx('check')
     }
@@ -823,6 +847,8 @@ export function startGame(ctx) {
     if (best.car && best.car === J.car) best = { t: reach, kind: 'none' }
     const a = actors.pick(o, d, best.t)
     if (a) best = { t: a.t, kind: 'actor', a: a.a }
+    const ht = heli.pick(o, d, best.t)
+    if (ht !== null) best = { t: ht, kind: 'heli' }
     for (const n of npcs.list) {
       if (n.mode === 'rag' || n.mode === 'getup') continue
       const t = capsuleHit(o, d, n)
@@ -866,19 +892,37 @@ export function startGame(ctx) {
         assist = a
       }
     }
+    if (heli.h.active) {
+      const vx = heli.h.x - aimO.x,
+        vy = heli.h.y - aimO.y,
+        vz = heli.h.z - aimO.z,
+        along = vx * aimD.x + vy * aimD.y + vz * aimD.z
+      const off = Math.hypot(vx - aimD.x * along, vy - aimD.y * along, vz - aimD.z * along)
+      if (along > 0 && along < w.range + 40 && off < 5 + along / 12 && off < ad * 3) {
+        assist = { x: heli.h.x, y: heli.h.y - 1.25, z: heli.h.z }
+      }
+    }
     if (assist) aimP.set(assist.x, assist.y + 1.25, assist.z)
     else {
       const h = trace(aimO, aimD, w.range)
       aimP.copy(aimO).addScaledVector(aimD, h.t)
     }
-    // The bullet leaves the gun and heads for that point, with a little spread.
-    muzzle.set(jb.position.x + Math.sin(J.yaw) * 0.45, jb.position.y + 1.38, jb.position.z + Math.cos(J.yaw) * 0.45)
+    // The bullet leaves the gun and heads for that point, with a little spread. From a car it
+    // leaves through the side window facing the target; from a bike, from the rider's hand.
+    if (J.car) {
+      const b = J.car.body,
+        bike = !!J.car.bike
+      b.quaternion.vmult(side.set(0, 0, 1), side)
+      const s = (aimP.x - b.position.x) * side.x + (aimP.z - b.position.z) * side.z > 0 ? 1 : -1
+      muzzle.set(b.position.x + side.x * s * (bike ? 0.45 : 1.05), b.position.y + (bike ? 1.05 : 0.75), b.position.z + side.z * s * (bike ? 0.45 : 1.05))
+      J.driveBy = { t: 0.35, s }
+    } else muzzle.set(jb.position.x + Math.sin(J.yaw) * 0.45, jb.position.y + 1.38, jb.position.z + Math.cos(J.yaw) * 0.45)
     shotD.copy(aimP).sub(muzzle).normalize()
     shotD.x += (Math.random() - 0.5) * w.spread * 2
     shotD.y += (Math.random() - 0.5) * w.spread * 2
     shotD.z += (Math.random() - 0.5) * w.spread * 2
     shotD.normalize()
-    J.yaw = Math.atan2(shotD.x, shotD.z)
+    if (!J.car) J.yaw = Math.atan2(shotD.x, shotD.z)
     aimT = 0.6
     const h = trace(muzzle, shotD, w.range)
     const end = muzzle.clone().addScaledVector(shotD, h.t)
@@ -901,6 +945,12 @@ export function startGame(ctx) {
     } else if (h.kind === 'ped') {
       npcs.shoot(h.n, w.damage, shotD.x, shotD.z)
       crime(1, 'shoot-ped', 3)
+    } else if (h.kind === 'heli') {
+      effects.impact(end, true)
+      if (heli.hit(w.damage)) {
+        toast('The helicopter is going down!', 2.4)
+        save.stats.helicopters = (save.stats.helicopters || 0) + 1
+      }
     } else if (h.kind === 'actor') {
       const a = h.a,
         cop = a.team === 'police'
@@ -931,6 +981,26 @@ export function startGame(ctx) {
     } else if (hurt(a.damage)) toast('Nico was shot.', 2)
     fx.bump(0.15)
   }
+  // The marksman in the police helicopter.
+  function heliShot(h) {
+    const p = J.car ? J.car.body.position : jb.position
+    const d = Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z)
+    enemyShot({ x: h.x, y: h.y - 3.4, z: h.z, yaw: Math.atan2(p.x - h.x, p.z - h.z), accuracy: 0.42, range: 110, damage: 9 }, d)
+  }
+  function heliCrash(h) {
+    const y = h.y
+    effects.explode(h.x, y, h.z)
+    effects.explode(h.x + 2, y + 1, h.z - 1)
+    audio.explosion({ x: h.x, y, z: h.z })
+    const me = J.car ? J.car.body.position : jb.position
+    const d = Math.hypot(me.x - h.x, me.z - h.z)
+    fx.bump(Math.max(0.2, 1 - d / 80))
+    if (hurt(HP.blastDamage(d)) && !J.down) toast('Caught in the blast.', 2)
+    for (const o of cars) {
+      const q = o.body.position
+      if (Math.hypot(q.x - h.x, q.z - h.z) < 9) o.hp -= 60
+    }
+  }
   // Officers get out of stopped patrol cars near Nico.
   function deployOfficers() {
     if (!wanted.stars) return
@@ -939,19 +1009,23 @@ export function startGame(ctx) {
     for (const u of police.units) {
       const c = u.c,
         b = c.body
-      if (c.state !== 'police' || c.deployed || cops >= 6 || c.hp <= 0) continue
+      if (c.state !== 'police' || c.deployed || cops >= (wanted.stars >= TACTICAL ? 9 : 6) || c.hp <= 0) continue
       if (Math.hypot(b.velocity.x, b.velocity.z) > 2.5 || b.position.distanceTo(me) > 26) continue
       c.deployed = true
-      for (const s of [-1, 1]) {
-        b.quaternion.vmult(v3.set(-0.2, 0, s * 1.6), v3)
+      // A tactical team is three officers in armour with rifles.
+      const seats = c.tactical ? [[-0.2, -1], [-0.2, 1], [-1.6, 1]] : [[-0.2, -1], [-0.2, 1]]
+      for (const [sx, s] of seats) {
+        b.quaternion.vmult(v3.set(sx, 0, s * 1.6), v3)
         actors.spawn({
           x: b.position.x + v3.x,
           z: b.position.z + v3.z,
           team: 'police',
-          hp: 60,
+          look: c.tactical ? 'tactical' : 'police',
+          hp: c.tactical ? 100 : 60,
           hostile: wanted.stars >= 2,
-          accuracy: 0.35 + wanted.stars * 0.08,
-          damage: 6,
+          accuracy: Math.min(0.6, 0.35 + wanted.stars * 0.07) + (c.tactical ? 0.05 : 0),
+          damage: c.tactical ? 9 : 6,
+          rate: c.tactical ? 0.45 : 0.7,
         })
       }
     }
@@ -959,7 +1033,8 @@ export function startGame(ctx) {
   function combatTick(dt) {
     arsenal.update(dt)
     const wantFire = mouseFire || held('KeyF') || touch.fire
-    if (wantFire && arsenal.armed && !J.car && playing() && !shopOpen) {
+    // Drive-by: with a gun selected you can shoot from a car or a bike too.
+    if (wantFire && arsenal.armed && !J.ski && !(J.car && J.car.hp <= 0) && playing() && !shopOpen) {
       const r = arsenal.trigger()
       if (r === 'fire') fire()
       else if (r === 'reload') audio.sfx('reload')
@@ -1001,7 +1076,7 @@ export function startGame(ctx) {
       }
     }
     // Shooting while on foot turns Nico towards the target, so hold the aim pose.
-    heroGun.visible = arsenal.armed && !J.car
+    heroGun.visible = arsenal.armed && !J.ski && (!J.car || !!J.car.bike)
   }
 
   // ---------- Shops: guns and a respray garage ----------
@@ -1132,6 +1207,7 @@ export function startGame(ctx) {
     if (Math.abs(J.car.vf || 0) > 8) return toast('Slow down to use Spray & Go.', 2)
     const c = J.car
     if (wanted.stars && police.seen) return toast('Spray & Go: “Not with the police watching you!”', 2.6)
+    if (wanted.stars >= TACTICAL) return toast('Spray & Go: “Not with that much heat on you. Lose them first!”', 2.6)
     if (!wanted.stars && c.hp >= 100) return toast('Spray & Go: “Come back when you need us.”', 2.2)
     const price = wanted.stars ? 100 : 50
     if (save.cash < price) return toast('Spray & Go costs ' + Save.money(price) + '.', 2.2)
@@ -1277,7 +1353,7 @@ export function startGame(ctx) {
     if (k > 0 && k <= step) {
       const paid = Prop.payday(save)
       persist()
-      if (paid) toast('Payday: your businesses earned ' + Save.money(paid) + '.', 3.5)
+      if (paid) toast('Payday: your businesses and turf earned ' + Save.money(paid) + '.', 3.5)
     }
   }
   // Garages: cars you store wait at the kerb outside each home you own.
@@ -1344,6 +1420,107 @@ export function startGame(ctx) {
     audio.sfx('check')
     toast('Stored in the ' + home.name + ' garage.', 2.4)
   }
+  // ---------- Gang turf ----------
+  // Gull lookouts hang around each corner they hold. Pick a fight with them and a turf war
+  // starts: beat three waves inside the zone and the corner is yours.
+  let war = null,
+    warGang = [],
+    lookouts = [],
+    lookoutTurf = null
+  const canWar = () => !missions.active && !J.ski && !inside && !J.down && mode === 'play'
+  function releaseGang(list) {
+    for (const a of list) {
+      a.leaving = a.mode !== 'down'
+      a.temp = true
+    }
+  }
+  // Spots on the streets leading into a corner, the far side from Nico first.
+  function gangSpots(t, n, dist) {
+    const me = J.car ? J.car.body.position : jb.position
+    const arms = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+      .map(([dx, dz]) => ({ x: t.x + dx * dist, z: t.z + dz * dist }))
+      .sort((a, b) => Math.hypot(b.x - me.x, b.z - me.z) - Math.hypot(a.x - me.x, a.z - me.z))
+    const out = []
+    for (let i = 0; i < n; i++) {
+      const a = arms[i % 2]
+      out.push({ x: a.x + (Math.random() - 0.5) * 6, z: a.z + (Math.random() - 0.5) * 6 })
+    }
+    return out
+  }
+  function spawnWave(t, wave) {
+    const n = WAVES[wave],
+      last = wave === WAVES.length - 1
+    warGang = gangSpots(t, n, 38 + Math.random() * 8).map((p, i) =>
+      actors.spawn({
+        ...p,
+        team: 'gang',
+        hp: last && i === 0 ? 150 : 55,
+        hostile: true,
+        accuracy: last && i === 0 ? 0.55 : 0.4 + wave * 0.04,
+        damage: last && i === 0 ? 9 : 7,
+      }),
+    )
+  }
+  function startWar(t) {
+    war = createWar(t)
+    warGang = lookouts
+    lookouts = []
+    lookoutTurf = null
+    for (const a of warGang) a.hostile = true
+    banner('Turf war', 'Take ' + t.name + ' from the Gulls · wave 1 of ' + WAVES.length, 3.2)
+    audio.sfx('start')
+  }
+  function endWar(won) {
+    const t = war.turf
+    releaseGang(warGang)
+    warGang = []
+    war = null
+    if (won) {
+      takeTurf(save, t.id)
+      const pay = Save.earn(save, TAKE_REWARD)
+      persist()
+      banner('Turf taken', t.name + ' is yours: ' + Save.money(pay) + ' now and ' + Save.money(t.income) + ' every morning.', 4)
+      audio.sfx('pass')
+    } else {
+      banner('Turf war lost', 'The Gulls still hold ' + t.name + '.', 3, 'bad')
+      audio.sfx('fail')
+    }
+  }
+  function turfTick(dt) {
+    const me = J.car ? J.car.body.position : jb.position
+    if (war) {
+      const standing = warGang.filter((a) => a.mode !== 'down').length
+      const inZone = Math.hypot(me.x - war.turf.x, me.z - war.turf.z) < war.turf.r * 2.2
+      const r = J.down ? 'lost' : war.tick(dt, standing, inZone)
+      if (r === 'wave') {
+        spawnWave(war.turf, war.wave)
+        toast('More Gulls are coming · wave ' + (war.wave + 1) + ' of ' + WAVES.length, 2.4)
+      } else if (r === 'won') endWar(true)
+      else if (r === 'lost') endWar(false)
+      return
+    }
+    // Lookouts appear as you come near a corner the Gulls hold, and leave when you go.
+    const t = canWar() ? TURFS.find((t) => !t.story && !ownsTurf(save, t.id) && Math.hypot(me.x - t.x, me.z - t.z) < 110) || null : null
+    if (t !== lookoutTurf) {
+      releaseGang(lookouts)
+      lookouts = []
+      lookoutTurf = t
+      if (t)
+        lookouts = [[6, 4], [-5, -7], [3, -9]].map(([dx, dz]) =>
+          actors.spawn({ x: t.x + dx, z: t.z + dz, team: 'gang', hp: 55, accuracy: 0.4, yaw: Math.random() * 6 }),
+        )
+    }
+    if (lookoutTurf && lookouts.some((a) => a.hostile || a.mode === 'down')) startWar(lookoutTurf)
+  }
+  function turfPrompt() {
+    if (war) return ''
+    const me = J.car ? J.car.body.position : jb.position
+    const t = TURFS.find((t) => Math.hypot(me.x - t.x, me.z - t.z) < t.r)
+    if (!t) return ''
+    if (ownsTurf(save, t.id)) return t.name + ' is your turf'
+    return t.story ? '' : 'Gull turf: pick a fight to take ' + t.name
+  }
+
   // ---------- Snowcap Peak: the chairlift and skiing ----------
   const snowGround = (x, z) => landscape(x, z, true)
   const slopes = buildSlopes(scene, snowGround)
@@ -1357,7 +1534,7 @@ export function startGame(ctx) {
     return Math.hypot(jb.position.x - BOARD.x, jb.position.z - BOARD.z) < 5
   }
   function startLift() {
-    if (missions.active) return toast('Finish the job first, or press X to give it up.', 2.4)
+    if (missions.active && !missions.active.def.ski) return toast('Finish the job first, or press X to give it up.', 2.4)
     if (wanted.stars) return toast('The lift attendant won’t let you on with the police after you.', 2.6)
     J.ski = { phase: 'lift', t: 0 }
     world.removeBody(jb)
@@ -1545,12 +1722,12 @@ export function startGame(ctx) {
     if (!view) {
       for (const m of missions.starts()) {
         list.push({ x: m.x, z: m.z, r: 1.5, h: 5, color: m.story ? 0xff6ad5 : m.done ? 0xc9a63c : 0xffd34d })
-        blips.push({ x: m.x, z: m.z, color: m.story ? '#ff6ad5' : m.done ? '#c9a63c' : '#ffd34d', label: m.story ? 'V' : m.title[0], edge: !!m.story })
+        blips.push({ x: m.x, z: m.z, color: m.story ? '#ff6ad5' : m.done ? '#c9a63c' : '#ffd34d', label: m.story ? m.contact : m.title[0], edge: !!m.story })
       }
     } else {
       if (view.target) {
         const big = !!view.race || !!J.car
-        list.push({ ...view.target, r: view.race ? 6 : big ? 3.4 : 1.6, h: view.race ? 9 : 6, color: view.race ? 0x5fe3ff : 0xffd34d })
+        list.push({ ...view.target, r: view.target.r ?? (view.race ? 6 : big ? 3.4 : 1.6), h: view.target.h ?? (view.race ? 9 : 6), color: view.race ? 0x5fe3ff : 0xffd34d })
         blips.push({ ...view.target, color: '#ffd34d', kind: 'target', edge: true })
       }
       if (view.next) {
@@ -1558,8 +1735,10 @@ export function startGame(ctx) {
         blips.push({ ...view.next, color: '#5fe3ff', kind: 'next', edge: false })
       }
     }
+    for (const t of TURFS) blips.push({ x: t.x, z: t.z, r: t.r, kind: 'zone', color: ownsTurf(save, t.id) ? '#4fd17a' : '#e0475b', edge: false })
     if (view?.enemies)
       for (const a of view.enemies) if (a.mode !== 'down') blips.push({ x: a.x, z: a.z, color: '#ff4d4d', kind: 'next', edge: false })
+    for (const a of warGang) if (a.mode !== 'down') blips.push({ x: a.x, z: a.z, color: '#ff4d4d', kind: 'next', edge: true })
     for (const a of actors.list)
       if (a.team === 'police' && a.mode !== 'down') blips.push({ x: a.x, z: a.z, color: '#6b9bff', kind: 'next', edge: false })
     blips.push({ ...HOSPITAL, edge: false }, { ...STATION, edge: false }, { ...GUNSHOP, edge: false }, { ...RESPRAY, edge: false })
@@ -1613,7 +1792,7 @@ export function startGame(ctx) {
     $('#stars').classList.toggle('flash', wanted.stars > 0 && !police.seen)
     $('#health i').style.width = health.hp + '%'
     $('#armor').style.width = health.armor + '%'
-    const armed = arsenal.armed && !J.car && mode === 'play'
+    const armed = arsenal.armed && !J.ski && mode === 'play'
     document.body.classList.toggle('armed', armed)
     const wid = arsenal.armed ? arsenal.weapon.id : 'fists'
     if (wid !== shownWeapon) {
@@ -1714,6 +1893,7 @@ export function startGame(ctx) {
       if (e.repeat) return
       if (k === 'e') interact()
       if (k === 'q') kick()
+      if (k === 'b') radioButton()
       if (k === 'r') reset()
       if (k === 'x') missions.abandon()
       if (k === 'p') togglePause()
@@ -1927,6 +2107,13 @@ export function startGame(ctx) {
     }
   }
   $('#camera').onclick = cameraButton
+  function radioButton() {
+    if (!J.car || J.car.bike) return toast('The radio works in cars.', 1.6)
+    const s = radio.cycle()
+    save.radio = radio.on ? radio.station : -1
+    persist()
+    toast(s ? 'Radio: ' + s.name + ' · ' + s.style : 'Radio off', 2)
+  }
   function quickDrive() {
     if (missions.active) return toast('Finish the job first, or press X to give it up.', 2.4)
     if (wanted.stars) return toast('Lose the police first.', 2)
@@ -1980,6 +2167,7 @@ export function startGame(ctx) {
     }
     J.car = c
     takeFromGarage(c)
+    if (!c.bike && radio.on) toast('Radio: ' + RADIO[radio.station].name + ' · B to change station', 2)
     audio.door()
     resize()
     c.state = c.state === 'parked' ? 'driven' : c.state
@@ -2376,7 +2564,15 @@ export function startGame(ctx) {
       if (Math.hypot(b.position.x - cam.position.x, b.position.z - cam.position.z) > 150) continue
       b.quaternion.vmult(fwd.set(1, 0, 0), fwd)
       const u = animateBike(c.obj, paused ? 0 : dt, b.velocity.x * fwd.x + b.velocity.z * fwd.z, b.angularVelocity.y)
-      if (c === J.car) pose(hero, c.bike, dt, { crank: u.spin * 0.45 })
+      if (c === J.car) {
+        pose(hero, c.bike, dt, { crank: u.spin * 0.45 })
+        // Shooting from the bike: one arm points the gun out to the side.
+        if (arsenal.armed && (aimT > 0 || mouseFire || held('KeyF'))) {
+          const s = J.driveBy?.s || 1
+          if (s > 0) hero.arms[0].rotation.set(0, 0, -Math.PI / 2)
+          else hero.arms[0].rotation.set(-Math.PI / 2, 0, 0.5)
+        }
+      }
     }
     // Nico
     if (J.ski) skiPose(dt)
@@ -2424,6 +2620,7 @@ export function startGame(ctx) {
     lastHour = env.state.hour
     const lights = env.state.lights
     const atPlayer = J.car?.body.position || jb.position
+    radio.tick(mode === 'play' && !paused && !J.down && !!J.car && !J.car.bike)
     audio.tick(
       dt,
       J,
@@ -2589,6 +2786,7 @@ export function startGame(ctx) {
         const c = !prompt && !inside && nearestCar()
         if (c) prompt = c.bike ? 'E to ride the ' + BIKES[c.bike].name + (c.garage ? ' (yours)' : '') : c.state === null ? 'E to take this car' : c.garage ? 'E to take your car' : 'E to drive'
         if (!prompt && nearLift()) prompt = 'E to ride the chairlift up ' + PEAK
+        if (!prompt) prompt = turfPrompt()
       }
       if (J.car && !prompt) prompt = propertyPrompt()
     }
@@ -2866,6 +3064,15 @@ export function startGame(ctx) {
     spawnVehicle,
     slopes,
     peak: { nearest: pisteNearest, along: pisteAlong },
+    heli,
+    radio,
+    createRadio,
+    get war() {
+      return war
+    },
+    get lookouts() {
+      return lookouts
+    },
     startLift,
     beginRun,
     get ski() {

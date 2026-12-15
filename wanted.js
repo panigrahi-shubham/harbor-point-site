@@ -1,9 +1,12 @@
-// Wanted level: heat from crimes becomes up to three stars. Stay out of police sight long
+// Wanted level: heat from crimes becomes up to five stars. Stay out of police sight long
 // enough and the stars clear. Pure logic, so it can be tested without a browser.
-export const MAX_STARS = 3
+export const MAX_STARS = 5
 export const evadeTime = (stars) => 6 + stars * 4
 // How many police cars chase at each level.
-export const UNITS = [0, 1, 2, 4]
+// From four stars the cars carry a tactical team; at five a helicopter joins the chase.
+export const UNITS = [0, 1, 2, 4, 5, 6]
+export const TACTICAL = 4,
+  HELICOPTER = 5
 
 export function createWanted() {
   const w = {
