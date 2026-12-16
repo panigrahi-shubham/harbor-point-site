@@ -1,6 +1,15 @@
-# Harbor Point v15.0 · Fists, street life, a safehouse and boats
+# Harbor Point v16.0 · Animated people and the Docklands
 
-Open **Harbor-Point-v15.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+Open **Harbor-Point-v16.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+
+## v16: animated people and the Docklands (Kenney models)
+
+Built with three CC0 packs by Kenney (www.kenney.nl): Animated Characters Protagonists, City Kit Industrial and City Kit Roads. The source models are in `assets/kenney/src`; `node pack-kenney.mjs` packs them into `assets/kenney.data.js` (welded, quantised meshes and animation keys, about 0.8 MB), so the game still loads from one offline file and builds everything synchronously.
+
+- **Animated people** (`figures.js`). Nico and the people nearest the camera are Kenney's skinned characters, with two body types (adult and feminine). Their skin textures are painted from each person's look, so outfits, the safehouse wardrobe, hair, caps and glasses all carry over. Walking, running and standing play Kenney's walk, run and idle clips, matched to speed; punches and kicks play the punch and kick clips. Every other pose (bikes, skiing, the chairlift, aiming a gun, dancing, waving, blocking) is copied from the old box rig onto the bones, so all existing code keeps working. People past the preset's distance (Phone 28 m and 14 people, Balanced 55 m and 28, High 85 m and 44) keep the cheap box figure.
+- **The Docklands** (`kenneyworld.js`). The row of plain warehouses north of the last street is now a paved industrial strip: Kenney warehouses and factories (four colour palettes), container yards stacked one or two high, tanks, chimneys and water towers, all solid to cars and people. The Gulls' Docklands turf now has cover to fight around.
+- **Street props.** Traffic lights at the avenue's crossings, stop signs at side streets, dumpsters in the car park and outside the sheds, and sidewalk road works with cones, barriers and a warning sign.
+- Everything new is instanced per model and 160 m cell, so it streams and culls like the rest of the town. Phone preset in the same headless test: town 150 ms (v15 150 ms), Docklands 133 to 150 ms (v15 133 ms).
 
 ## v15: fights, people, a safehouse and boats
 

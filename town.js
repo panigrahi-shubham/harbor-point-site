@@ -4,6 +4,7 @@ import { buildVillage } from './village.js'
 import { buildRiver, riverPines } from './river.js'
 import { landscape, terrainTiles } from './highlands.js'
 import { addSway } from './sway.js'
+import { createInstancer, buildDocks, buildStreetProps } from './kenneyworld.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { startGame } from './game.js'
@@ -328,6 +329,7 @@ function finish() {
     }
   instances.clear()
   chunks.clear()
+  for (const pair of kenney.finish(scene, (name) => /cone|light|sign|barrier|dumpster|tank$/.test(name))) streamCells.push(pair)
 }
 const shade = mat(
   texture(64, (c, n) => {
@@ -1026,9 +1028,14 @@ function cathedral() {
   at(0, 0)
 }
 cathedral()
-// Distant warehouses, piers and outer islands
+// v16: the Docklands are Kenney warehouses, container yards and tanks (kenneyworld.js); the
+// piers and outer islands are as before.
+const kenney = createInstancer({ cellKey })
+// Paved yards from the last street to the quay.
+ground(-3, -265.5, 418, 29, 0.19, 0x8a8c8a, road)
+const docks = buildDocks({ inst: kenney, solids, streets, rand })
+buildStreetProps({ inst: kenney, solids, streets, rows, shore, docks })
 for (let x = -185; x < 190; x += 26) {
-  block(x, -264, 22, 19, pick([1, 2, 2, 3]), pick(['#a85445', '#acb9b8', '#9d4438', '#ad955f']), 1)
   if (rand() < 0.5) {
     B(x, 0.07, -321, 5, 0.77, 80, 0x946f51)
     for (let z = -289; z > -361; z -= 7)
@@ -1042,7 +1049,9 @@ for (let i = 0; i < 120; i++) {
     x = R(-214, -203)
     z = R(-205, 11)
   }
-  tree(x, x < -200 && Math.abs(z + 96) < 9 ? -107 : z, R(6, 13))
+  const size = R(6, 13)
+  if (x > -207 && z < -249) continue // v16: the Docklands yards are paved
+  tree(x, x < -200 && Math.abs(z + 96) < 9 ? -107 : z, size)
 }
 for (let [x, z, w, d] of [
   [-155, -729, 317, 133],

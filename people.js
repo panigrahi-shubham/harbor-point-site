@@ -17,6 +17,7 @@ const blob = (() => {
 const blobMat = new T.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false })
 const blobGeo = new T.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2)
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { register, repaint, noteLoco } from './figures.js'
 const skinMat = new T.MeshLambertMaterial({ vertexColors: true })
 const tint = new T.Color()
 // Boxes on one pivot are merged into a single mesh with vertex colours, so a person is
@@ -87,7 +88,10 @@ export function makeHuman(o) {
   shadow.position.y = 0.03
   shadow.renderOrder = 1
   root.add(shadow)
-  return { root, body, torso, head, arms, legs, shadow, phase: Math.random() * 6 }
+  const h = { root, body, torso, head, arms, legs, shadow, phase: Math.random() * 6 }
+  // v16: a Kenney character takes over near the camera (figures.js).
+  register(h, o)
+  return h
 }
 
 // Pose a person. speed is in m/s; wave lifts the right arm.
@@ -129,6 +133,7 @@ export function animate(h, dt, speed, opts = {}) {
     const b = Math.sin(performance.now() * 0.002 + h.phase) * 0.012
     h.torso.position.y = 0.92 + b
   }
+  noteLoco(h, speed, !!(opts.air || opts.wave || opts.kick || opts.swim))
 }
 
 export const HERO_NAME = 'Nico'
@@ -192,6 +197,7 @@ export function skiGear(h) {
 // sitting on the chairlift, and riding a motorbike or pedalling a bicycle.
 // v15: re-dye a person's clothes (and hair) without rebuilding them. look: same keys as makeHuman.
 export function recolor(h, look) {
+  repaint(h, look)
   h.root.traverse((m) => {
     const roles = m.userData.roles
     if (!roles) return

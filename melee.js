@@ -2,6 +2,7 @@
 // punches becomes a spinning roundhouse, and holding block soaks most of a hit; blocking just
 // before a hit lands parries it and staggers the attacker. Pure logic plus poses, so the rules
 // can be tested without a browser.
+import { noteAct } from './figures.js'
 
 // windup: seconds before the hit lands; active: the moment it can connect; recover: time after.
 // knock: knocks a person down. push: how hard the hit shoves them (m/s).
@@ -148,6 +149,8 @@ export function poseFight(h, f) {
     return
   }
   const m = MOVES[f.move]
+  // v16: Kenney figures play their punch or kick clip, the hit landing at 40% of the clip.
+  noteAct(h, m.arm !== undefined ? 'punch' : 'kick', f.t < m.windup ? (0.4 * f.t) / m.windup : 0.4 + (0.6 * (f.t - m.windup)) / m.recover)
   // 0..1 out, then back.
   const k = f.t < m.windup ? f.t / m.windup : Math.max(0, 1 - (f.t - m.windup) / m.recover)
   const e = k * k * (3 - 2 * k)

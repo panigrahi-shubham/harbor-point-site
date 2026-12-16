@@ -31,6 +31,7 @@ export const PRESETS = {
     pines: 45,
     terrain: 150,
     tufts: 0,
+    people: [28, 14],
     antialias: false,
   },
   balanced: {
@@ -49,6 +50,7 @@ export const PRESETS = {
     pines: 140,
     terrain: 280,
     tufts: 1,
+    people: [55, 28],
     antialias: true,
   },
   high: {
@@ -67,6 +69,7 @@ export const PRESETS = {
     pines: 230,
     terrain: 430,
     tufts: 2,
+    people: [85, 44],
     antialias: true,
   },
 }

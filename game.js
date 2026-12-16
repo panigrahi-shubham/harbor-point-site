@@ -8,6 +8,7 @@ import * as T from 'three'
 import { createPhysics, G, ALL, SAND } from './physics.js'
 import { createEnvironment } from './env.js'
 import { makeHuman, animate, HERO, HERO_NAME, skiGear, pose } from './people.js'
+import * as figures from './figures.js'
 import { buildSlopes, skiStep, newSkier, RUN_START } from './slopes.js'
 import { LIFT, NAME as PEAK, snowfall, nearest as pisteNearest, along as pisteAlong } from './snowpeak.js'
 import { basinE } from './hollow.js'
@@ -331,6 +332,9 @@ export function startGame(ctx) {
 
   // ---------- Nico ----------
   const hero = makeHuman(HERO)
+  // v16: Nico is always a Kenney figure, with a sharper skin texture than passers-by.
+  hero.hero = true
+  hero.texSize = 512
   scene.add(hero.root)
   const spawnX = -30,
     spawnT = tangent(spawnX)
@@ -3370,6 +3374,7 @@ export function startGame(ctx) {
     }
     streaming.update(dt)
     farCars.update(cars, cam, graphics.cfg.carNear, graphics.cfg.draw, kindOf, J.car)
+    figures.sync(cam, paused ? 0 : dt, graphics.cfg)
     renderer.info.reset()
     // Where the sun is on screen, and how strongly it shines through (for sun shafts).
     tmpV.copy(env.sunDir).multiplyScalar(1500).add(cam.position).project(cam)
@@ -3567,6 +3572,7 @@ export function startGame(ctx) {
   // Expose a small handle for testing in the browser console.
   graphics.apply()
   window.harbor = {
+    figures,
     renderer,
     graphics,
     streaming,

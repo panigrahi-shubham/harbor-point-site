@@ -850,3 +850,37 @@ console.log('Streaming, level of detail and graphics presets passed.')
   assert.ok(top.speed > Bo.KINDS.skiff.top * 0.7 && top.speed <= Bo.KINDS.skiff.top, 'reaches near top speed')
 }
 console.log('Fists and boats passed.')
+
+// v16: Kenney models, animated figures and the Docklands.
+{
+  const K = await import('./kenney.js')
+  for (const name of K.modelNames('industrial')) {
+    const g = K.model('industrial', name)
+    assert.ok(g.index.count % 3 === 0 && g.attributes.uv && g.boundingBox.min.y > -0.01, `${name} decodes, base on the ground`)
+  }
+  for (const name of K.characterNames()) {
+    const c = K.character(name, new T.MeshBasicMaterial())
+    assert.equal(c.mesh.skeleton.bones.length, 45, `${name} has the full rig`)
+    for (const b of ['Hips', 'Spine', 'Head', 'LeftArm', 'RightArm', 'LeftUpLeg', 'RightUpLeg']) assert.ok(c.bones.get(b), `${name} has ${b}`)
+  }
+  for (const n of ['idle', 'walk', 'run', 'punch', 'kick']) {
+    const c = K.clip(n)
+    assert.ok(c.duration > 0.3 && c.tracks.size === 45, `${n} clip has every bone`)
+    const q = K.sampleRotation(c.tracks.get('Spine'), c.duration / 2, new T.Quaternion())
+    assert.ok(Math.abs(q.length() - 1) < 1e-4, 'samples unit quaternions')
+  }
+  const W = await import('./kenneyworld.js')
+  const placed = [],
+    solids = []
+  const inst = { add: (kit, name, x, y, z) => placed.push([kit, name, x, z]) }
+  let seed = 7
+  const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
+  const docks = W.buildDocks({ inst, solids, streets: STREETS, rand })
+  assert.ok(docks.filter((d) => d[0] === 'building').length >= 6, 'several Docklands buildings')
+  for (const [, name, x, z] of placed) {
+    assert.ok(z < -250 && z > -281, `${name} stays between the street and the quay`)
+    assert.ok(STREETS.every((s) => Math.abs(s - x) > 4.5), `${name} keeps off the streets`)
+  }
+  for (const [c, hx, , hz] of solids) assert.ok(c.z + hz <= -249.9 && STREETS.every((s) => Math.abs(s - c.x) > hx + 4), 'colliders clear of the roads')
+}
+console.log('Kenney models, figures and the Docklands passed.')
