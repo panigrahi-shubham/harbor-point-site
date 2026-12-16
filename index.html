@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Harbor Point: play free in your browser</title>
+<meta name="description" content="An open-world crime and driving game set in a coastal town and its mountains. Free, in your browser, on computer or phone.">
+<meta property="og:title" content="Harbor Point">
+<meta property="og:description" content="An open-world crime and driving game you play in your browser.">
+<meta property="og:image" content="img/v13-coast-traffic.webp">
+<meta name="theme-color" content="#0c202b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%231d6a86%22/%3E%3Crect x=%223%22 y=%223%22 width=%2226%22 height=%2226%22 rx=%225%22 fill=%22none%22 stroke=%22%23f6f3ea%22 stroke-width=%222.5%22/%3E%3Cpath d=%22M16 24V9M10 14l6-6 6 6%22 fill=%22none%22 stroke=%22%23f6f3ea%22 stroke-width=%223%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/overpass.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Overpass;src:url(fonts/overpass.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{
+  --night:#0c202b;   /* HUD glass, from the game */
+  --deep:#08171f;
+  --sea:#1d6a86;
+  --sand:#ead9b3;
+  --sign:#ffcc4d;    /* the game's call-to-action yellow */
+  --foam:#f6f3ea;
+  --mist:#a9c2cc;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--night);color:var(--foam);font:400 1.0625rem/1.6 Overpass,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--sign);outline-offset:3px;border-radius:4px}
+.wrap{width:min(1200px,100% - 40px);margin-inline:auto}
+h2{font-weight:900;font-size:clamp(2rem,4.2vw,3.1rem);line-height:1.05;letter-spacing:-.01em;margin:0 0 .4em}
+p{margin:0 0 1em;max-width:62ch}
+
+/* ---------- Hero: the town's road sign ---------- */
+.hero{padding:28px 0 72px;background:
+  radial-gradient(120% 80% at 80% 0%, #164255 0%, transparent 60%), var(--night)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px;align-items:center}
+.sign{background:var(--sea);border-radius:22px;padding:10px;box-shadow:0 30px 60px -30px #000c}
+.sign-face{border:4px solid var(--foam);border-radius:14px;padding:30px 30px 26px}
+.sign h1{margin:0;font-weight:900;font-size:clamp(3.2rem,7.4vw,6rem);line-height:.88;letter-spacing:-.025em}
+.sign .pop{display:block;margin-top:14px;font-weight:600;font-size:.95rem;color:#d7ebf2}
+.routes{list-style:none;margin:26px 0 0;padding:20px 0 0;border-top:3px solid #f6f3ea55}
+.routes li{display:flex;align-items:center;gap:14px;font-weight:800;font-size:1.3rem;line-height:1.25;padding:5px 0}
+.routes svg{flex:none;width:30px;height:30px}
+.routes small{font-weight:400;font-size:.9rem;color:#d7ebf2;margin-left:auto;text-align:right}
+.lead{margin:28px 0 22px;font-size:1.2rem;line-height:1.5;color:var(--foam)}
+.play{display:inline-flex;align-items:center;gap:12px;background:var(--sign);color:var(--deep);text-decoration:none;font-weight:800;font-size:1.2rem;padding:16px 28px;border-radius:999px;transition:transform .15s}
+.play:hover{transform:translateY(-2px)}
+.play svg{width:22px;height:22px}
+.fine{margin-top:14px;font-size:.92rem;color:var(--mist)}
+.shot{position:relative;margin:0}
+.shot img{border-radius:14px;box-shadow:0 30px 70px -25px #000}
+.shot figcaption{margin-top:12px;font-size:.92rem;color:var(--mist)}
+
+/* ---------- Things to do ---------- */
+.todo{padding:90px 0 40px}
+.todo .intro{max-width:56ch;color:var(--mist);margin-bottom:46px}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:46px 28px}
+.grid figure{margin:0;grid-column:span 2}
+.grid figure.big{grid-column:span 4;grid-row:span 2}
+.grid figure.wide{grid-column:span 3}
+.grid img{border-radius:10px;width:100%;aspect-ratio:16/9;object-fit:cover}
+.grid h3{margin:14px 0 4px;font-weight:800;font-size:1.25rem;line-height:1.2}
+.grid figure.big h3{font-size:1.7rem}
+.grid p{margin:0;color:var(--mist);font-size:1rem}
+
+/* ---------- Places (sand, like a tourist map) ---------- */
+.places{background:var(--sand);color:var(--deep);padding:90px 0;margin-top:70px}
+.places .wrap{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:56px;align-items:start}
+.places p{color:#3b4a4f}
+.places ol{list-style:none;margin:0;padding:0;columns:2;column-gap:40px}
+.places li{break-inside:avoid;padding:14px 0 16px;border-top:2px solid #0c202b26}
+.places li b{display:block;font-weight:800;font-size:1.2rem}
+.places li span{font-size:.98rem;color:#3b4a4f}
+.places .count{display:inline-block;margin-top:8px;background:var(--night);color:var(--sign);font-weight:800;padding:8px 16px;border-radius:999px;font-size:.95rem}
+
+/* ---------- Controls ---------- */
+.controls{padding:90px 0}
+.controls .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 60px;margin-top:30px}
+.controls h3{font-weight:800;font-size:1.25rem;margin:0 0 10px}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:10px 18px;align-items:baseline}
+dt{white-space:nowrap}
+dd{margin:0;color:#d4e2e7}
+kbd{display:inline-block;min-width:1.9em;text-align:center;font:700 .9rem/1 Overpass,sans-serif;padding:6px 8px 4px;border-radius:7px;background:#1a3a4a;border:1px solid #ffffff2e;border-bottom-width:3px;color:var(--foam)}
+.touch{margin-top:34px;padding:22px 26px;border-left:4px solid var(--sign);background:#ffffff08;border-radius:0 10px 10px 0;max-width:70ch}
+.touch p{margin:0}
+
+/* ---------- Updates ---------- */
+.updates{padding:20px 0 100px}
+.log{list-style:none;margin:34px 0 0;padding:0;border-left:3px solid #1d6a8680;max-width:760px}
+.log>li{position:relative;padding:0 0 30px 30px}
+.log>li::before{content:"";position:absolute;left:-9px;top:6px;width:15px;height:15px;border-radius:50%;background:var(--night);border:3px solid var(--sea)}
+.log>li:first-child::before{background:var(--sign);border-color:var(--sign)}
+.log h3{margin:0;font-weight:800;font-size:1.2rem;line-height:1.3}
+.log .v{color:var(--sign);margin-right:10px}
+.log time{display:block;font-size:.88rem;color:var(--mist);margin:2px 0 6px}
+.log ul{margin:0;padding-left:1.1em;color:#d4e2e7}
+.log ul li{padding:1px 0}
+.log .older{display:none}
+.log.all .older{display:block}
+.more{margin:4px 0 0 30px;background:none;border:2px solid #ffffff40;color:var(--foam);font:700 1rem Overpass,sans-serif;padding:10px 20px;border-radius:999px;cursor:pointer}
+.more:hover{border-color:var(--foam)}
+
+footer{border-top:1px solid #ffffff1c;padding:34px 0 48px;color:var(--mist);font-size:.95rem}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 30px;justify-content:space-between;align-items:center}
+footer .play{font-size:1rem;padding:11px 22px}
+
+@media (max-width:900px){
+  .hero .wrap,.places .wrap{grid-template-columns:1fr}
+  .grid{grid-template-columns:1fr 1fr;gap:36px 18px}
+  .grid figure,.grid figure.wide{grid-column:span 1}
+  .grid figure.big{grid-column:span 2;grid-row:auto}
+  .controls .cols{grid-template-columns:1fr;gap:36px}
+}
+@media (max-width:560px){
+  .sign-face{padding:22px 20px 20px}
+  .routes li{font-size:1.1rem}
+  .grid{grid-template-columns:1fr}
+  .grid figure.big{grid-column:span 1}
+  .places ol{columns:1}
+  .play{width:100%;justify-content:center}
+}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <div class="sign" role="img" aria-label="Road sign: Harbor Point, with routes to the old town and pier, Verdant Pass and Pine Hollow, Snowcap Peak, and Otter Lake">
+        <div class="sign-face">
+          <h1>Harbor<br>Point</h1>
+          <span class="pop">A coastal town, a mountain pass and a lot of trouble</span>
+          <ul class="routes" aria-hidden="true">
+            <li><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 26V5M6 13l9-9 9 9"/></svg>Old town and pier<small>straight on</small></li>
+            <li><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 24 23 7M10 6h13v13"/></svg>Verdant Pass, Pine Hollow</li>
+            <li><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M26 15H5M13 6l-9 9 9 9"/></svg>Snowcap Peak, Otter Lake</li>
+          </ul>
+        </div>
+      </div>
+      <p class="lead">Steal a car, take jobs from the wrong people and outrun the police from the beach to the snow line. Nothing to install.</p>
+      <a class="play" href="play/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play Harbor Point</a>
+      <p class="fine" id="ver">Free. Works in Chrome, Edge, Firefox and Safari, on computers and phones. Your progress saves in your browser.</p>
+    </div>
+    <figure class="shot">
+      <img src="img/v13-coast-traffic.webp" width="960" height="540" alt="Cars parked on the beach beside the coast road, with traffic heading into town">
+      <figcaption>Silver Beach at three in the afternoon</figcaption>
+    </figure>
+  </div>
+</header>
+
+<main>
+<section class="todo" aria-labelledby="todo-h">
+  <div class="wrap">
+    <h2 id="todo-h">What you can get up to</h2>
+    <p class="intro">You play as Nico, new in town with no money and fewer friends. The jobs come from people who should not be trusted, and every one of them pays.</p>
+    <div class="grid">
+      <figure class="big">
+        <img src="img/v13-police-pickup.webp" width="960" height="540" alt="A police pickup chasing the player down a town street" loading="lazy">
+        <h3>Drive anything, run from everyone</h3>
+        <p>Cars, pickups, motorbikes and bicycles. Crash too hard and they catch fire. Pick up five wanted stars and a helicopter joins the chase.</p>
+      </figure>
+      <figure>
+        <img src="img/v15-fist-fight.webp" width="1000" height="560" alt="A street fight with the Gulls gang during a turf war" loading="lazy">
+        <h3>Fight for the streets</h3>
+        <p>Jabs, hooks, kicks, blocks and parries. Take turf from the Gulls and it pays you every day.</p>
+      </figure>
+      <figure>
+        <img src="img/v15-talk-menu.webp" width="1000" height="560" alt="The talk menu open next to a person on the pavement" loading="lazy">
+        <h3>Talk to anyone</h3>
+        <p>Ask the way, hire a crew of two, or lean on someone for their wallet.</p>
+      </figure>
+      <figure class="wide">
+        <img src="img/v10-driveby.webp" width="960" height="540" alt="A muscle car on the winding Verdant Pass road through the pines" loading="lazy">
+        <h3>Drive the mountain pass</h3>
+        <p>Verdant Pass climbs from the coast through the pines. If someone follows, lean out of the window and shoot back.</p>
+      </figure>
+      <figure class="wide">
+        <img src="img/v15-speedboat.webp" width="1000" height="560" alt="Nico steering a speedboat across open water" loading="lazy">
+        <h3>Take a boat out</h3>
+        <p>A speedboat waits at the pier and a skiff at the Otter Lake jetty.</p>
+      </figure>
+      <figure>
+        <img src="img/v9-skiing.webp" width="960" height="540" alt="Nico on skis at the top of the Snowcap Peak run" loading="lazy">
+        <h3>Ski Snowcap Peak</h3>
+        <p>Ride the chairlift up, then beat your best time down.</p>
+      </figure>
+      <figure>
+        <img src="img/v11-lowtide-club.webp" width="960" height="540" alt="People dancing inside the Lowtide Club" loading="lazy">
+        <h3>Stay out late</h3>
+        <p>The Lowtide Club opens after dark. Five radio stations keep you company on the drive home.</p>
+      </figure>
+      <figure>
+        <img src="img/v15-safehouse.webp" width="1000" height="560" alt="The safehouse room with a wardrobe and a stash" loading="lazy">
+        <h3>Lie low at the safehouse</h3>
+        <p>Change your clothes and keep cash in a stash the police never find.</p>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="places" aria-labelledby="places-h">
+  <div class="wrap">
+    <div>
+      <h2 id="places-h">Where it all happens</h2>
+      <p>The map starts dark and fills in as you go. There are twelve hidden places, and finding each one pays out.</p>
+      <span class="count">12 places to find</span>
+    </div>
+    <ol>
+      <li><b>Harbor Point</b><span>Old town, the pier, the gun shop and the respray garage.</span></li>
+      <li><b>Silver Beach</b><span>The coast road, beach parking and the speedboat dock.</span></li>
+      <li><b>Lowtide Club</b><span>Neon, a queue out the door and your safehouse next door.</span></li>
+      <li><b>Verdant Pass</b><span>A winding mountain road, best driven in the rain.</span></li>
+      <li><b>Silverrun River</b><span>Down past Millrace Bridge to the Silverfall waterfall.</span></li>
+      <li><b>Otter Lake</b><span>A campsite, a jetty and a skiff for hire.</span></li>
+      <li><b>Pine Hollow</b><span>A quiet village with a car dealer and a diner.</span></li>
+      <li><b>Snowcap Peak</b><span>A ski run with a chairlift and a view of the sea.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="controls" aria-labelledby="controls-h">
+  <div class="wrap">
+    <h2 id="controls-h">How to play</h2>
+    <p>Walk or drive into a job marker to start a mission. Press <kbd>?</kbd> or the question mark button in the game to see every key.</p>
+    <div class="cols">
+      <div>
+        <h3>Getting around</h3>
+        <dl>
+          <dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>Walk or drive</dd>
+          <dt><kbd>Shift</kbd></dt><dd>Run, or boost in a car</dd>
+          <dt><kbd>Space</kbd></dt><dd>Jump, or handbrake</dd>
+          <dt><kbd>E</kbd></dt><dd>Get in a car, bike or boat, use doors and counters</dd>
+          <dt><kbd>N</kbd></dt><dd>World map</dd>
+          <dt><kbd>R</kbd></dt><dd>Flip the car back over</dd>
+          <dt><kbd>B</kbd></dt><dd>Change radio station</dd>
+          <dt><kbd>V</kbd></dt><dd>Graphics quality</dd>
+        </dl>
+      </div>
+      <div>
+        <h3>Trouble</h3>
+        <dl>
+          <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Fists, pistol, SMG</dd>
+          <dt><kbd>F</kbd> or click</dt><dd>Punch or shoot</dd>
+          <dt><kbd>Q</kbd></dt><dd>Kick</dd>
+          <dt>Hold <kbd>C</kbd></dt><dd>Block</dd>
+          <dt><kbd>T</kbd></dt><dd>Talk to the person in front of you</dd>
+          <dt><kbd>X</kbd></dt><dd>Give up the current job</dd>
+          <dt>Mouse</dt><dd>Drag to look, wheel to zoom</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="touch"><p><b>On a phone or tablet</b>, use the on-screen stick and buttons. Turn the phone sideways, and pick the Phone graphics setting if it feels slow.</p></div>
+  </div>
+</section>
+
+<section class="updates" aria-labelledby="updates-h">
+  <div class="wrap">
+    <h2 id="updates-h">What's new</h2>
+    <ol class="log" id="log"></ol>
+    <button class="more" id="more" type="button" hidden>Show all updates</button>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Harbor Point is an original game. All places and people in it are made up.</span>
+    <a class="play" href="play/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play now</a>
+  </div>
+</footer>
+
+<script>
+fetch('releases.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{
+  const log=document.getElementById('log'),more=document.getElementById('more');
+  const fmt=s=>new Date(s+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'});
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  log.innerHTML=d.releases.map((r,i)=>`<li class="${i>2?'older':''}"><h3><span class="v">Version ${esc(r.version)}</span>${esc(r.title)}</h3><time datetime="${esc(r.date)}">${fmt(r.date)}</time><ul>${r.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></li>`).join('');
+  if(d.releases.length>3){more.hidden=false;more.onclick=()=>{log.classList.toggle('all');more.textContent=log.classList.contains('all')?'Show fewer updates':'Show all updates'}}
+  const v=d.releases[0];
+  if(v)document.getElementById('ver').textContent=`Version ${v.version}, updated ${fmt(v.date)}. Free, and works in Chrome, Edge, Firefox and Safari on computers and phones. Your progress saves in your browser.`;
+}).catch(()=>{document.querySelector('.updates').hidden=true});
+</script>
+</body>
+</html>
