@@ -15,6 +15,13 @@ import { basinE } from './hollow.js'
 import { cellKey } from './graphics.js'
 
 const { PI, abs, max, min, hypot, floor } = Math
+const smooth01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
+// Autumn tints (multiplied into the green leaf colours).
+const AUTUMN = [
+  [1.45, 1.02, 0.42],
+  [1.6, 0.78, 0.36],
+  [1.35, 0.62, 0.4],
+]
 
 // Merge groups: which material each uses, and whether it streams as small detail.
 const GROUPS = { leaf: ['leaf', 'mid'], crag: ['rock', 'mid'], shrub: ['leaf', 'detail'], stone: ['rock', 'detail'], grass: ['grass', 'detail'] }
@@ -79,12 +86,34 @@ export function buildForest({ scene, ground, houses = [] }) {
     const s = S.scale[0] + seed(i, salt + 1) * (S.scale[1] - S.scale[0])
     const y = ground(x, z) - (SINK[name] || 0) * s - sink
     m4.compose(pos.set(x, y, z), q.setFromAxisAngle(up, seed(i, salt + 2) * PI * 2), scl.set(s, s * squash, s))
-    const g = base.get(name).clone().applyMatrix4(m4)
+    const src = base.get(name)
+    if (!src.boundingBox) src.computeBoundingBox()
+    const bb = src.boundingBox,
+      H = bb.max.y - bb.min.y || 1,
+      ys = src.attributes.position
+    const g = src.clone().applyMatrix4(m4)
     const n = g.attributes.position.count,
       c = new Float32Array(n * 3)
     const k = tint * (0.82 + seed(i, salt + 3) * 0.3),
       warm = 0.94 + seed(i, salt + 4) * 0.1
-    for (let v = 0; v < n; v++) c.set([k * warm, k, k * (2 - warm) * 0.96], v * 3)
+    // v18: trees and bushes are darker low down and inside (light comes from the sky), and about
+    // one broadleaf in six has turned: gold, orange or russet in its upper leaves.
+    const leafy = S.group === 'leaf' || S.group === 'shrub'
+    const turn = set === 'tree' && seed(i, salt + 6) < 0.17 ? AUTUMN[floor(seed(i, salt + 7) * AUTUMN.length)] : null
+    for (let v = 0; v < n; v++) {
+      const hn = (ys.getY(v) - bb.min.y) / H
+      const ao = leafy ? 0.6 + 0.48 * smooth01(hn * 1.15) : 1
+      let r = k * warm * ao,
+        gg = k * ao,
+        b = k * (2 - warm) * 0.96 * ao
+      if (turn) {
+        const t = smooth01((hn - 0.32) / 0.25)
+        r *= 1 + (turn[0] - 1) * t
+        gg *= 1 + (turn[1] - 1) * t
+        b *= 1 + (turn[2] - 1) * t
+      }
+      c.set([r, gg, b], v * 3)
+    }
     g.setAttribute('color', new T.BufferAttribute(c, 3))
     // Half of everything but the crags is tier b, which the Phone preset leaves out.
     const tier = S.group !== 'crag' && seed(i, salt + 5) < 0.5 ? 'b' : 'a'

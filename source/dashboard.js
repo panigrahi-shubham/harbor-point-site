@@ -3,6 +3,7 @@ import { bend } from './highlands.js'
 import { MAIN, MAIN_Z, CROSS, LANE, NAME, basinE } from './hollow.js'
 import { along, LENGTH, LIFT, NAME as PEAK } from './snowpeak.js'
 import * as T from 'three'
+import { ringPoint, POND, kopjes, layout, CAUSEWAY } from './savanna.js'
 import { SAMPLES as RIVER, lakePoint, trailLine, CAMP } from './river.js'
 // The whole world's ground, water and roads, in world metres (the caller sets the transform).
 export function drawWorld(k, shore, streets, rows) {
@@ -106,6 +107,41 @@ export function drawWorld(k, shore, streets, rows) {
   k.lineTo(LIFT.top[0], LIFT.top[1])
   k.stroke()
   k.setLineDash([])
+  // v18: Amberveld, the causeway out to it, the safari track and the waterhole.
+  const ring = (e, fill) => {
+    k.fillStyle = fill
+    k.beginPath()
+    for (let i = 0; i <= 72; i++) {
+      const [x, z] = ringPoint((i / 72) * Math.PI * 2, e)
+      i ? k.lineTo(x, z) : k.moveTo(x, z)
+    }
+    k.fill()
+  }
+  ring(1.04, '#b2a889')
+  ring(0.97, '#6b6436')
+  k.fillStyle = '#266174'
+  k.beginPath()
+  k.arc(POND.x, POND.z, POND.r, 0, 6.284)
+  k.fill()
+  k.fillStyle = '#8d8478'
+  for (const c of kopjes()) {
+    k.beginPath()
+    k.arc(c.x, c.z, c.r * 0.9, 0, 6.284)
+    k.fill()
+  }
+  k.strokeStyle = '#a8825a'
+  k.lineWidth = 3.5
+  for (const line of [layout().loop, layout().spur]) {
+    k.beginPath()
+    line.forEach(([x, z], i) => (i ? k.lineTo(x, z) : k.moveTo(x, z)))
+    k.stroke()
+  }
+  k.strokeStyle = '#81989d'
+  k.lineWidth = 8
+  k.beginPath()
+  k.moveTo(MAIN.x1, MAIN_Z)
+  k.lineTo(CAUSEWAY.x1, MAIN_Z)
+  k.stroke()
 }
 export function dashboard({ $, shore, streets, rows }) {
   let gear = 0

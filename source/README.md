@@ -1,6 +1,17 @@
-# Harbor Point v17.0 · Living water and broadleaf woods
+# Harbor Point v18.0 · Amberveld, the savanna island
 
-Open **Harbor-Point-v17.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+Open **Harbor-Point-v18.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+
+## v18: Amberveld, the savanna island
+
+- **Amberveld** (`savanna.js`), from the user's `interactive_3d_savanna_grassland.html`, rebuilt for this world. Drive or walk to the west end of Pine Hollow's main road and carry on over a 190 m stone **causeway** (gravel deck, boulder embankment, low parapets, gate piers with the island's name) onto a 500 m savanna island. A safari track loops round it past four granite **kopjes**, a muddy **waterhole**, about 45 umbrella **acacias** in groves, a handful of **baobabs** (one greets you at the gate), thorn bushes and red **termite mounds**, with hills along its west side and beaches all round. A pickup waits by the gate.
+- **Wind-blown grass** over the whole plain: tufts of tapered blades that sway with the game's wind and gusts, lush and green by the water, straw-gold further out. Two camera-following fields (a dense one close to you, a thin wide one), so it costs the same wherever you stand; the track, kopjes and water are kept clear.
+- **Wildlife with walking animations** (`wildlife.js`): 3 giraffes, 3 elephants, 8 zebras, 2 lions and 5 circling vultures. Each animal is one skinned mesh on a small skeleton (legs with knees, neck, head, ears, tail, an elephant's trunk), so it costs one draw call. Walks are real gait cycles: each leg has its own phase, a planted foot sweeps back as fast as the body moves (no skating), lifted legs fold at the knee, and the body bobs and the head nods with the stride. Giraffes pace (both legs on one side together), elephants and zebras walk in the usual four-beat order, and zebras gallop when they bolt. They wander their home ranges, graze (giraffes browse with their necks up; elephants curl their trunks), walk to the waterhole to drink (a giraffe splays its front legs), turn to look at you, and run from you if you come close; the whole herd follows. One lion lies on top of the big kopje and watches you; the other prowls round another kopje and lies down now and then.
+- **Better trees.** The savanna's trees are new: acacias with leaning trunks, forked limbs and flat crowns of leaf pads (light on top, dark underneath), and fluted baobabs with stubby crowns, all swaying in the wind and with soft shadows under them. The KayKit broadleaf woods from v17 are now darker low down and inside the crown, and about one in six has turned gold, orange or russet.
+- The sea knows the island: shallow turquoise shelves and surf round its beaches, still brown water in the waterhole. Pine Hollow's rim pines no longer stand in the sea west of the village. The minimap shows the island, the track, the kopjes and the waterhole (the big N map still ends at Pine Hollow, so explore saves stay as they were).
+- Phone preset in the same headless test (844 x 390, software rendering): town 267 ms (v17 283), beach 100 ms (83), Verdant Pass 183 ms (167), Otter Lake 167 ms (167), Pine Hollow 150 ms (150), Amberveld plain 183 ms, causeway with the whole island in view 200 ms. Phone draws 8,200 grass tufts, fewer animals and animals only within 150 m.
+
+Saves are unchanged.
 
 ## v17: living water and broadleaf woods
 

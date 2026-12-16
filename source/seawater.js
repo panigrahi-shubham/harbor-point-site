@@ -205,6 +205,12 @@ function bakeTown(pts) {
   return { tex, depth, nx, nz }
 }
 
+function isleTexture(isle) {
+  const tex = new T.DataTexture(isle.data, isle.nx, isle.nz)
+  tex.magFilter = tex.minFilter = T.LinearFilter
+  tex.needsUpdate = true
+  return tex
+}
 function bakeLake(ground) {
   const B = LAKE_BOX
   const nx = Math.round((B.x1 - B.x0) / B.cell),
@@ -229,8 +235,8 @@ function bakeLake(ground) {
 // ---------- Shaders ----------
 const COMMON = /* glsl */ `
 uniform float uTime, uWind, uSwell;
-uniform vec4 uLakeBox, uTownBox; // x0, z0, 1/w, 1/d
-uniform sampler2D uLakeDepth, uTownDepth;
+uniform vec4 uLakeBox, uTownBox, uIsleBox; // x0, z0, 1/w, 1/d
+uniform sampler2D uLakeDepth, uTownDepth, uIsleDepth;
 #define NW ${WAVES.length}
 const vec4 WAVE[NW] = vec4[NW](${W.map((w) => `vec4(${w.dx.toFixed(5)},${w.dz.toFixed(5)},${w.k.toFixed(5)},${w.w.toFixed(5)})`).join(',')});
 const float AMP[NW] = float[NW](${W.map((w) => w.A.toFixed(4)).join(',')});
@@ -238,9 +244,14 @@ float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 vec2 lakeUV(vec2 p){return (p-uLakeBox.xy)*uLakeBox.zw;}
 float inLake(vec2 p){vec2 u=lakeUV(p);return step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.);}
+vec2 isleUV(vec2 p){return (p-uIsleBox.xy)*uIsleBox.zw;}
+float inIsle(vec2 p){vec2 u=isleUV(p);return step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.);}
+// Still water: Otter Lake, and Amberveld's waterhole (v18).
+float calm(vec2 p){return max(inLake(p),inIsle(p)*texture2D(uIsleDepth,isleUV(p)).g);}
 // Depth below the surface in metres (40 = open sea).
 float depthAt(vec2 p){
   if(inLake(p)>.5) return texture2D(uLakeDepth,lakeUV(p)).r*16.;
+  if(inIsle(p)>.5){float r=texture2D(uIsleDepth,isleUV(p)).r;return max(0.,r*r*40.+(noise(p*.27)-.5)*.12);}
   vec2 u=(p-uTownBox.xy)*uTownBox.zw;
   if(u.x<0.||u.x>1.||u.y<0.||u.y>1.) return 40.;
   // A little noise so the shelf's edge isn't a smooth curve.
@@ -250,7 +261,7 @@ float depthAt(vec2 p){
 // Wave size here: full on the open sea, small on the lake, smaller on the river; the swell dies in
 // the shallows. Wind makes it bigger.
 float swellAt(vec2 p,float depth){
-  float s=mix(1.,.2,inLake(p));
+  float s=mix(1.,.2,calm(p));
   return s*uSwell*mix(.45,1.35,uWind)*smoothstep(0.,2.6,depth);
 }
 // Height and slope of the swell. fade drops the short waves with distance (no shimmer far out).
@@ -339,7 +350,7 @@ void main(){
   #else
   vec4 t2=texture2D(uAtlas,p*.11-vec2(.004,.017)*uTime);
   #endif
-  float chop=(.12+.5*uWind)*mix(1.,.45,inLake(p))*(1.-smoothstep(60.,900.,d)*.75);
+  float chop=(.12+.5*uWind)*mix(1.,.45,calm(p))*(1.-smoothstep(60.,900.,d)*.75);
   vec2 slope=wv.yz+((t1.rg-.5)*.9+(t2.rg-.5)*(uQuality>0.?.6:0.))*chop;
   // Boat wakes.
   vec2 wk=vec2(0.);
@@ -354,11 +365,13 @@ void main(){
   vec3 R=reflect(-V,N);
   vec3 sky=mix(uSkyHor,uSkyTop,pow(clamp(R.y,0.,1.),.55));
   // The water itself: clear blue-green over depth, the bed showing through the shallows.
-  float lake=inLake(p);
-  vec3 deep=mix(vec3(.018,.075,.13),vec3(.03,.085,.075),lake);
-  vec3 bed=mix(vec3(.62,.55,.38),vec3(.36,.33,.26),lake);
+  float lake=calm(p);
+  // Amberveld's waterhole is muddy: brown-green and murky (v18).
+  float murk=inIsle(p)*texture2D(uIsleDepth,isleUV(p)).g;
+  vec3 deep=mix(mix(vec3(.018,.075,.13),vec3(.03,.085,.075),lake),vec3(.045,.05,.022),murk);
+  vec3 bed=mix(mix(vec3(.62,.55,.38),vec3(.36,.33,.26),lake),vec3(.22,.17,.1),murk);
   float path=depth/max(cosV,.2);
-  vec3 trans=exp(-vec3(.42,.095,.07)*path*mix(1.,1.5,lake));
+  vec3 trans=exp(-vec3(.42,.095,.07)*path*mix(1.,1.5,lake)*(1.+murk*2.5));
   vec3 body=mix(deep*(.85+.3*t1.b),bed,trans);
   body+=vec3(.01,.045,.04)*smoothstep(.15,.6,wv.x/(amp+.01))*(1.-lake*.5); // light through the crests
   vec3 color=mix(body*uTint,sky,F);
@@ -366,12 +379,12 @@ void main(){
   float crest=smoothstep(.55,1.05,wv.x/(amp*1.15+.001))*smoothstep(.45,.95,uWind)*(1.-lake*.7);
   // The swash line moves up and down the beach with the waves; a thin lacy band behind it.
   float lap=.18+.14*sin(uTime*.9+wv.x*6.+p.x*.03+p.y*.02);
-  float shore=(1.-smoothstep(lap*.5,lap+.25,depth))*.85;
+  float shore=(1.-smoothstep(lap*.5,lap+.25,depth))*.85*(1.-murk*.85);
   float amount=max(max(crest*.8,shore),wk.x);
   float edge=mix(t2.a,t1.a,.35);
   float f=amount*smoothstep(.1+.35*amount,.02,edge-(t1.b-.5)*.15);
   f=max(f,wk.x*.4);
-  f=max(f,(1.-smoothstep(lap*.4,lap*.4+.06,depth))*.8);
+  f=max(f,(1.-smoothstep(lap*.4,lap*.4+.06,depth))*.8*(1.-murk*.9));
   color=mix(color,vec3(.93,.96,.97)*uTint,clamp(f,0.,1.)*.9);
   // The sun on the water.
   color+=uGlint.w*pow(max(dot(R,uGlint.xyz),0.),uQuality>0.?260.:180.)*vec3(1.,.93,.8)*(1.-f)*2.2;
@@ -415,8 +428,10 @@ function grid(near, far, inner, outer) {
   return g
 }
 
-export function createSeaWater({ scene, ground, shore = [] }) {
+export function createSeaWater({ scene, ground, shore = [], isle = null }) {
   const lakeData = bakeLake(ground)
+  const isleData = isle ? isleTexture(isle) : null
+  const IB = isle ? isle.box : { x0: 1e6, x1: 1e6 + 1, z0: 1e6, z1: 1e6 + 1, cell: 1 }
   const townData = bakeTown(shore)
   const TB = TOWN_BOX
   const B = LAKE_BOX
@@ -433,6 +448,8 @@ export function createSeaWater({ scene, ground, shore = [] }) {
     uLakeDepth: { value: lakeData.tex },
     uTownBox: { value: new T.Vector4(TB.x0, TB.z0, 1 / (TB.x1 - TB.x0), 1 / (TB.z1 - TB.z0)) },
     uTownDepth: { value: townData.tex },
+    uIsleBox: { value: new T.Vector4(IB.x0, IB.z0, 1 / (IB.x1 - IB.x0), 1 / (IB.z1 - IB.z0)) },
+    uIsleDepth: { value: isleData || townData.tex },
     uAtlas: { value: surfaceAtlas() },
     uTrail: { value: trail },
     uBoat: { value: boatU },
@@ -453,6 +470,11 @@ export function createSeaWater({ scene, ground, shore = [] }) {
 
   // CPU copy of the waves for boats.
   function depthAt(x, z) {
+    if (isle && x >= IB.x0 && x <= IB.x1 && z >= IB.z0 && z <= IB.z1) {
+      const i = Math.min(isle.nx - 1, Math.floor((x - IB.x0) / IB.cell)),
+        j = Math.min(isle.nz - 1, Math.floor((z - IB.z0) / IB.cell))
+      return isle.depth[j * isle.nx + i]
+    }
     if (x >= B.x0 && x <= B.x1 && z >= B.z0 && z <= B.z1) {
       const i = Math.min(lakeData.nx - 1, Math.max(0, Math.floor((x - B.x0) / B.cell))),
         j = Math.min(lakeData.nz - 1, Math.max(0, Math.floor((z - B.z0) / B.cell)))
@@ -466,7 +488,12 @@ export function createSeaWater({ scene, ground, shore = [] }) {
     return 40
   }
   function heightAt(x, z) {
-    const inLake = x >= B.x0 && x <= B.x1 && z >= B.z0 && z <= B.z1
+    let inLake = x >= B.x0 && x <= B.x1 && z >= B.z0 && z <= B.z1
+    if (isle && x >= IB.x0 && x <= IB.x1 && z >= IB.z0 && z <= IB.z1) {
+      const i = Math.min(isle.nx - 1, Math.floor((x - IB.x0) / IB.cell)),
+        j = Math.min(isle.nz - 1, Math.floor((z - IB.z0) / IB.cell))
+      inLake = !!isle.calm[j * isle.nx + i]
+    }
     const wind = uniforms.uWind.value
     const amp = (inLake ? 0.2 : 1) * uniforms.uSwell.value * (0.45 + 0.9 * wind) * smooth(0, 2.6, depthAt(x, z))
     let h = 0

@@ -212,7 +212,7 @@ function land(scene, x0, x1, z0, z1, spacing, west) {
   return mat
 }
 const TILE = 32
-const FOG = `#ifdef USE_FOG
+export const FOG = `#ifdef USE_FOG
   #ifdef FOG_EXP2
     float fd = fogDensity * terrainFog;
     float fogFactor = 1.0 - exp( - fd * fd * vFogDepth * vFogDepth );
@@ -224,7 +224,7 @@ const FOG = `#ifdef USE_FOG
 export const terrainTiles = []
 // One tile of a PlaneGeometry grid (row length nx + 1), every `step`th vertex, with a skirt
 // hanging 7 m down its edges so tiles of different detail never show a crack between them.
-function tileGeometry(src, nx, i0, i1, j0, j1, step) {
+export function tileGeometry(src, nx, i0, i1, j0, j1, step) {
   const steps = (a, b) => {
     const out = []
     for (let k = a; k < b; k += step) out.push(k)
