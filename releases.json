@@ -3,6 +3,17 @@
   "file": "play/index.html",
   "releases": [
     {
+      "version": "18",
+      "date": "2026-12-16",
+      "title": "Amberveld, the savanna island",
+      "notes": [
+        "A stone causeway from the end of Pine Hollow's main road leads to Amberveld, a savanna island",
+        "Wind-blown grass, umbrella acacias, baobabs, granite kopjes, termite mounds and a waterhole",
+        "Giraffes, elephants, zebras and lions with real walking animations: they graze, drink and run from you",
+        "The forest trees are shaded more naturally and some have turned autumn colours"
+      ]
+    },
+    {
       "version": "17",
       "date": "2026-12-16",
       "title": "Living water and broadleaf woods",
