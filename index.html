@@ -103,9 +103,17 @@ kbd{display:inline-block;min-width:1.9em;text-align:center;font:700 .9rem/1 Over
 .more{margin:4px 0 0 30px;background:none;border:2px solid #ffffff40;color:var(--foam);font:700 1rem Overpass,sans-serif;padding:10px 20px;border-radius:999px;cursor:pointer}
 .more:hover{border-color:var(--foam)}
 
-footer{border-top:1px solid #ffffff1c;padding:34px 0 48px;color:var(--mist);font-size:.95rem}
-footer .wrap{display:flex;flex-wrap:wrap;gap:12px 30px;justify-content:space-between;align-items:center}
+footer{border-top:1px solid #ffffff1c;padding:56px 0 44px;color:var(--mist);font-size:.95rem;background:var(--deep)}
+.fcols{display:grid;grid-template-columns:1fr 2fr 1fr;gap:36px 48px}
+footer h2{font-size:1rem;font-weight:800;color:var(--foam);margin:0 0 12px;letter-spacing:0}
+footer ul{list-style:none;margin:0;padding:0}
+footer li{padding:4px 0}
+footer ul.two{columns:2;column-gap:32px}
+footer nav a{color:var(--mist);text-decoration:none}
+footer nav a:hover{color:var(--sign);text-decoration:underline;text-underline-offset:3px}
+.fbase{display:flex;flex-wrap:wrap;gap:12px 30px;justify-content:space-between;align-items:center;margin-top:44px;padding-top:28px;border-top:1px solid #ffffff1c}
 footer .play{font-size:1rem;padding:11px 22px}
+.places li:target{background:#0c202b12;box-shadow:-12px 0 0 #0c202b12,12px 0 0 #0c202b12}
 
 @media (max-width:900px){
   .hero .wrap,.places .wrap{grid-template-columns:1fr}
@@ -113,6 +121,8 @@ footer .play{font-size:1rem;padding:11px 22px}
   .grid figure,.grid figure.wide{grid-column:span 1}
   .grid figure.big{grid-column:span 2;grid-row:auto}
   .controls .cols{grid-template-columns:1fr;gap:36px}
+  .fcols{grid-template-columns:1fr 1fr}
+  .fcols .wide{grid-column:1/-1;order:-1}
 }
 @media (max-width:560px){
   .sign-face{padding:22px 20px 20px}
@@ -126,7 +136,7 @@ footer .play{font-size:1rem;padding:11px 22px}
 </head>
 <body>
 
-<header class="hero">
+<header class="hero" id="top">
   <div class="wrap">
     <div>
       <div class="sign" role="img" aria-label="Road sign: Harbor Point, with routes to the old town and pier, Verdant Pass and Pine Hollow, Snowcap Peak, and Otter Lake">
@@ -152,7 +162,7 @@ footer .play{font-size:1rem;padding:11px 22px}
 </header>
 
 <main>
-<section class="todo" aria-labelledby="todo-h">
+<section id="things-to-do" class="todo" aria-labelledby="todo-h">
   <div class="wrap">
     <h2 id="todo-h">What you can get up to</h2>
     <p class="intro">You play as Nico, new in town with no money and fewer friends. The jobs come from people who should not be trusted, and every one of them pays.</p>
@@ -201,7 +211,7 @@ footer .play{font-size:1rem;padding:11px 22px}
   </div>
 </section>
 
-<section class="places" aria-labelledby="places-h">
+<section id="places" class="places" aria-labelledby="places-h">
   <div class="wrap">
     <div>
       <h2 id="places-h">Where it all happens</h2>
@@ -209,19 +219,19 @@ footer .play{font-size:1rem;padding:11px 22px}
       <span class="count">12 places to find</span>
     </div>
     <ol>
-      <li><b>Harbor Point</b><span>Old town, the pier, the gun shop and the respray garage.</span></li>
-      <li><b>Silver Beach</b><span>The coast road, beach parking and the speedboat dock.</span></li>
-      <li><b>Lowtide Club</b><span>Neon, a queue out the door and your safehouse next door.</span></li>
-      <li><b>Verdant Pass</b><span>A winding mountain road, best driven in the rain.</span></li>
-      <li><b>Silverrun River</b><span>Down past Millrace Bridge to the Silverfall waterfall.</span></li>
-      <li><b>Otter Lake</b><span>A campsite, a jetty and a skiff for hire.</span></li>
-      <li><b>Pine Hollow</b><span>A quiet village with a car dealer and a diner.</span></li>
-      <li><b>Snowcap Peak</b><span>A ski run with a chairlift and a view of the sea.</span></li>
+      <li id="place-harbor-point"><b>Harbor Point</b><span>Old town, the pier, the gun shop and the respray garage.</span></li>
+      <li id="place-silver-beach"><b>Silver Beach</b><span>The coast road, beach parking and the speedboat dock.</span></li>
+      <li id="place-lowtide-club"><b>Lowtide Club</b><span>Neon, a queue out the door and your safehouse next door.</span></li>
+      <li id="place-verdant-pass"><b>Verdant Pass</b><span>A winding mountain road, best driven in the rain.</span></li>
+      <li id="place-silverrun-river"><b>Silverrun River</b><span>Down past Millrace Bridge to the Silverfall waterfall.</span></li>
+      <li id="place-otter-lake"><b>Otter Lake</b><span>A campsite, a jetty and a skiff for hire.</span></li>
+      <li id="place-pine-hollow"><b>Pine Hollow</b><span>A quiet village with a car dealer and a diner.</span></li>
+      <li id="place-snowcap-peak"><b>Snowcap Peak</b><span>A ski run with a chairlift and a view of the sea.</span></li>
     </ol>
   </div>
 </section>
 
-<section class="controls" aria-labelledby="controls-h">
+<section id="how-to-play" class="controls" aria-labelledby="controls-h">
   <div class="wrap">
     <h2 id="controls-h">How to play</h2>
     <p>Walk or drive into a job marker to start a mission. Press <kbd>?</kbd> or the question mark button in the game to see every key.</p>
@@ -252,11 +262,11 @@ footer .play{font-size:1rem;padding:11px 22px}
         </dl>
       </div>
     </div>
-    <div class="touch"><p><b>On a phone or tablet</b>, use the on-screen stick and buttons. Turn the phone sideways, and pick the Phone graphics setting if it feels slow.</p></div>
+    <div class="touch" id="on-a-phone"><p><b>On a phone or tablet</b>, use the on-screen stick and buttons. Turn the phone sideways, and pick the Phone graphics setting if it feels slow.</p></div>
   </div>
 </section>
 
-<section class="updates" aria-labelledby="updates-h">
+<section id="whats-new" class="updates" aria-labelledby="updates-h">
   <div class="wrap">
     <h2 id="updates-h">What's new</h2>
     <ol class="log" id="log"></ol>
@@ -267,8 +277,42 @@ footer .play{font-size:1rem;padding:11px 22px}
 
 <footer>
   <div class="wrap">
-    <span>Harbor Point is an original game. All places and people in it are made up.</span>
-    <a class="play" href="play/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play now</a>
+    <div class="fcols">
+      <nav aria-labelledby="f-game">
+        <h2 id="f-game">The game</h2>
+        <ul>
+          <li><a href="play/">Play now</a></li>
+          <li><a href="#how-to-play">How to play</a></li>
+          <li><a href="#things-to-do">Things to do</a></li>
+          <li><a href="#whats-new">What's new</a></li>
+        </ul>
+      </nav>
+      <nav aria-labelledby="f-places" class="wide">
+        <h2 id="f-places">Places to visit</h2>
+        <ul class="two">
+          <li><a href="#place-harbor-point">Harbor Point</a></li>
+          <li><a href="#place-silver-beach">Silver Beach</a></li>
+          <li><a href="#place-lowtide-club">Lowtide Club</a></li>
+          <li><a href="#place-verdant-pass">Verdant Pass</a></li>
+          <li><a href="#place-silverrun-river">Silverrun River</a></li>
+          <li><a href="#place-otter-lake">Otter Lake</a></li>
+          <li><a href="#place-pine-hollow">Pine Hollow</a></li>
+          <li><a href="#place-snowcap-peak">Snowcap Peak</a></li>
+        </ul>
+      </nav>
+      <nav aria-labelledby="f-more">
+        <h2 id="f-more">More</h2>
+        <ul>
+          <li><a href="https://github.com/panigrahi-shubham/harbor-point-site">Website on GitHub</a></li>
+          <li><a href="#on-a-phone">Playing on a phone</a></li>
+          <li><a href="#top">Back to top</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div class="fbase">
+      <span>Harbor Point is an original game. All places and people in it are made up.</span>
+      <a class="play" href="play/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play now</a>
+    </div>
   </div>
 </footer>
 
