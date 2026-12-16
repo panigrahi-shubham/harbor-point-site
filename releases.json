@@ -3,6 +3,17 @@
   "file": "play/index.html",
   "releases": [
     {
+      "version": "17",
+      "date": "2026-12-16",
+      "title": "Living water and broadleaf woods",
+      "notes": [
+        "The sea, Otter Lake and the river now swell, shimmer and show their depth, with foam along every shore",
+        "Boats ride the waves and leave a real wake behind them",
+        "Broadleaf woods, bushes and boulders on Verdant Pass, along the Silverrun and round Otter Lake and Pine Hollow",
+        "Woods from the KayKit Forest Nature Pack by Kay Lousberg; water surface from Sierra Water by Rehan"
+      ]
+    },
+    {
       "version": "16",
       "date": "2026-12-16",
       "title": "Animated people and the Docklands",

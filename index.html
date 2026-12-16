@@ -104,7 +104,7 @@ kbd{display:inline-block;min-width:1.9em;text-align:center;font:700 .9rem/1 Over
 .more:hover{border-color:var(--foam)}
 
 footer{border-top:1px solid #ffffff1c;padding:56px 0 44px;color:var(--mist);font-size:.95rem;background:var(--deep)}
-.fcols{display:grid;grid-template-columns:1fr 2fr 1fr;gap:36px 48px}
+.fcols{display:grid;grid-template-columns:1fr 1fr 2fr 1fr;gap:36px 48px}
 footer h2{font-size:1rem;font-weight:800;color:var(--foam);margin:0 0 12px;letter-spacing:0}
 footer ul{list-style:none;margin:0;padding:0}
 footer li{padding:4px 0}
@@ -122,7 +122,7 @@ footer .play{font-size:1rem;padding:11px 22px}
   .grid figure.big{grid-column:span 2;grid-row:auto}
   .controls .cols{grid-template-columns:1fr;gap:36px}
   .fcols{grid-template-columns:1fr 1fr}
-  .fcols .wide{grid-column:1/-1;order:-1}
+  .fcols .wide{grid-column:1/-1}
 }
 @media (max-width:560px){
   .sign-face{padding:22px 20px 20px}
@@ -183,14 +183,14 @@ footer .play{font-size:1rem;padding:11px 22px}
         <p>Ask the way, hire a crew of two, or lean on someone for their wallet.</p>
       </figure>
       <figure class="wide">
-        <img src="img/v10-driveby.webp" width="960" height="540" alt="A muscle car on the winding Verdant Pass road through the pines" loading="lazy">
+        <img src="img/v17-pass-woods.webp" width="1280" height="720" alt="Verdant Pass winding through broadleaf trees and pines" loading="lazy">
         <h3>Drive the mountain pass</h3>
-        <p>Verdant Pass climbs from the coast through the pines. If someone follows, lean out of the window and shoot back.</p>
+        <p>Verdant Pass climbs from the coast through pines and broadleaf woods. If someone follows, lean out of the window and shoot back.</p>
       </figure>
       <figure class="wide">
-        <img src="img/v15-speedboat.webp" width="1000" height="560" alt="Nico steering a speedboat across open water" loading="lazy">
+        <img src="img/v17-speedboat-wake.webp" width="1280" height="720" alt="A speedboat cutting a white wake across turquoise water past moored sailboats" loading="lazy">
         <h3>Take a boat out</h3>
-        <p>A speedboat waits at the pier and a skiff at the Otter Lake jetty.</p>
+        <p>A speedboat waits at the pier and a skiff at the Otter Lake jetty. Both ride the swell and leave a wake behind them.</p>
       </figure>
       <figure>
         <img src="img/v9-skiing.webp" width="960" height="540" alt="Nico on skis at the top of the Snowcap Peak run" loading="lazy">
@@ -215,16 +215,19 @@ footer .play{font-size:1rem;padding:11px 22px}
   <div class="wrap">
     <div>
       <h2 id="places-h">Where it all happens</h2>
-      <p>The map starts dark and fills in as you go. There are twelve hidden places, and finding each one pays out.</p>
+      <p>The map starts dark and fills in as you go. There are twelve hidden places to find, and each one pays out.</p>
       <span class="count">12 places to find</span>
     </div>
     <ol>
       <li id="place-harbor-point"><b>Harbor Point</b><span>Old town, the pier, the gun shop and the respray garage.</span></li>
       <li id="place-silver-beach"><b>Silver Beach</b><span>The coast road, beach parking and the speedboat dock.</span></li>
+      <li id="place-docklands"><b>Docklands</b><span>Warehouses, container yards and the Gulls' home turf.</span></li>
       <li id="place-lowtide-club"><b>Lowtide Club</b><span>Neon, a queue out the door and your safehouse next door.</span></li>
       <li id="place-verdant-pass"><b>Verdant Pass</b><span>A winding mountain road, best driven in the rain.</span></li>
-      <li id="place-silverrun-river"><b>Silverrun River</b><span>Down past Millrace Bridge to the Silverfall waterfall.</span></li>
-      <li id="place-otter-lake"><b>Otter Lake</b><span>A campsite, a jetty and a skiff for hire.</span></li>
+      <li id="place-verdant-woods"><b>Verdant woods</b><span>Broadleaf trees, crags and bushes among the pines on the pass.</span></li>
+      <li id="place-millrace-bridge"><b>Millrace Bridge</b><span>Where the pass crosses the Silverrun under the falls.</span></li>
+      <li id="place-silverrun-river"><b>Silverrun River</b><span>From the Silverfall waterfall down to the lake, with rocky, wooded banks.</span></li>
+      <li id="place-otter-lake"><b>Otter Lake</b><span>A campsite, a jetty, a skiff and a shore you can see the bottom from.</span></li>
       <li id="place-pine-hollow"><b>Pine Hollow</b><span>A quiet village with a car dealer and a diner.</span></li>
       <li id="place-snowcap-peak"><b>Snowcap Peak</b><span>A ski run with a chairlift and a view of the sea.</span></li>
     </ol>
@@ -287,13 +290,21 @@ footer .play{font-size:1rem;padding:11px 22px}
           <li><a href="#whats-new">What's new</a></li>
         </ul>
       </nav>
-      <nav aria-labelledby="f-places" class="wide">
-        <h2 id="f-places">Places to visit</h2>
-        <ul class="two">
+      <nav aria-labelledby="f-town">
+        <h2 id="f-town">Town and coast</h2>
+        <ul>
           <li><a href="#place-harbor-point">Harbor Point</a></li>
           <li><a href="#place-silver-beach">Silver Beach</a></li>
           <li><a href="#place-lowtide-club">Lowtide Club</a></li>
+          <li><a href="#place-docklands">Docklands</a></li>
+        </ul>
+      </nav>
+      <nav aria-labelledby="f-wild" class="wide">
+        <h2 id="f-wild">Mountains and woods</h2>
+        <ul class="two">
           <li><a href="#place-verdant-pass">Verdant Pass</a></li>
+          <li><a href="#place-verdant-woods">Verdant woods</a></li>
+          <li><a href="#place-millrace-bridge">Millrace Bridge</a></li>
           <li><a href="#place-silverrun-river">Silverrun River</a></li>
           <li><a href="#place-otter-lake">Otter Lake</a></li>
           <li><a href="#place-pine-hollow">Pine Hollow</a></li>
