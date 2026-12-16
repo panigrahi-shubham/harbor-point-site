@@ -14,6 +14,8 @@ By hand: replace `play/index.html` with the new build and add an entry at the to
 
 ## Files
 
+- `source/` the game's source code with its full history (Three.js + cannon-es, bundled by esbuild). `cd source && npm install && npm run build` makes the single-file build; `npm test` runs the tests.
+
 - `index.html` landing page
 - `play/index.html` the game (one self-contained HTML file)
 - `releases.json` version history shown on the landing page
