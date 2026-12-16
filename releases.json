@@ -2,29 +2,129 @@
   "game": "Harbor Point",
   "file": "play/index.html",
   "releases": [
-    { "version": "15", "date": "2026-12-15", "title": "Fists, street talk, a safehouse and boats",
-      "notes": ["Fist fighting with combos, kicks, blocking and parries", "Talk to anyone on the street: ask the way, hire a crew, rob or intimidate", "A free safehouse by the Lowtide Club with a wardrobe and a stash", "A speedboat at the pier and a skiff on Otter Lake"] },
-    { "version": "14", "date": "2026-12-15", "title": "Runs better on phones",
-      "notes": ["World streams in around you instead of loading all at once", "Graphics presets: Auto, High, Balanced and Phone (V key)"] },
-    { "version": "13", "date": "2026-12-15", "title": "New cars, pickups and pine forests",
-      "notes": ["New car and pickup truck models with spinning, steering wheels", "Denser pine forests on the mountain"] },
-    { "version": "12", "date": "2026-12-15", "title": "Voices and five radio stations",
-      "notes": ["Characters speak their lines, with subtitles", "Five radio stations, including Coast Talk 88 and Lowtide FM"] },
-    { "version": "11", "date": "2026-12-15", "title": "The river, a world map and nightlife",
-      "notes": ["Silverrun River, Silverfall and Otter Lake", "A world map that fills in as you explore, with 12 places to find", "The Lowtide Club opens at night"] },
-    { "version": "10", "date": "2026-12-15", "title": "Turf wars and a police helicopter",
-      "notes": ["Drive-by shooting", "Wanted level up to five stars, with a helicopter at the top", "Gang turf wars and the car radio"] },
-    { "version": "9", "date": "2026-12-15", "title": "Snowcap Peak, skiing and bikes",
-      "notes": ["A ski run with a chairlift", "Motorbikes and bicycles"] },
-    { "version": "8", "date": "2026-12-15", "title": "Interiors and property",
-      "notes": ["Walk into shops, a diner and homes", "Buy homes and businesses that pay out every morning"] },
-    { "version": "7", "date": "2026-12-15", "title": "Pine Hollow village",
-      "notes": ["A village past the mountain pass, with its own job", "Shinier cars, wind in the trees and birds"] },
-    { "version": "6", "date": "2026-12-14", "title": "Rain that looks like rain",
-      "notes": ["Wet roads with puddles and reflections", "Fences, power poles and grass along the pass"] },
-    { "version": "5", "date": "2026-12-14", "title": "Weapons and the first story missions",
-      "notes": ["Pistol and SMG, a gun shop and a respray shop", "Vera Kane's story missions"] },
-    { "version": "4", "date": "2026-12-14", "title": "Police, damage and missions",
-      "notes": ["Health, car damage and explosions", "Wanted stars and police chases", "Four missions, cash and saving"] }
+    {
+      "version": "16",
+      "date": "2026-12-16",
+      "title": "Animated people and the Docklands",
+      "notes": [
+        "Nico and the people around him are animated characters that walk, run, punch and kick",
+        "The Docklands are now warehouses, container yards and water towers to fight through",
+        "Traffic lights, stop signs, dumpsters and road works around town",
+        "Character and city models by Kenney (kenney.nl)"
+      ]
+    },
+    {
+      "version": "15",
+      "date": "2026-12-15",
+      "title": "Fists, street talk, a safehouse and boats",
+      "notes": [
+        "Fist fighting with combos, kicks, blocking and parries",
+        "Talk to anyone on the street: ask the way, hire a crew, rob or intimidate",
+        "A free safehouse by the Lowtide Club with a wardrobe and a stash",
+        "A speedboat at the pier and a skiff on Otter Lake"
+      ]
+    },
+    {
+      "version": "14",
+      "date": "2026-12-15",
+      "title": "Runs better on phones",
+      "notes": [
+        "World streams in around you instead of loading all at once",
+        "Graphics presets: Auto, High, Balanced and Phone (V key)"
+      ]
+    },
+    {
+      "version": "13",
+      "date": "2026-12-15",
+      "title": "New cars, pickups and pine forests",
+      "notes": [
+        "New car and pickup truck models with spinning, steering wheels",
+        "Denser pine forests on the mountain"
+      ]
+    },
+    {
+      "version": "12",
+      "date": "2026-12-15",
+      "title": "Voices and five radio stations",
+      "notes": [
+        "Characters speak their lines, with subtitles",
+        "Five radio stations, including Coast Talk 88 and Lowtide FM"
+      ]
+    },
+    {
+      "version": "11",
+      "date": "2026-12-15",
+      "title": "The river, a world map and nightlife",
+      "notes": [
+        "Silverrun River, Silverfall and Otter Lake",
+        "A world map that fills in as you explore, with 12 places to find",
+        "The Lowtide Club opens at night"
+      ]
+    },
+    {
+      "version": "10",
+      "date": "2026-12-15",
+      "title": "Turf wars and a police helicopter",
+      "notes": [
+        "Drive-by shooting",
+        "Wanted level up to five stars, with a helicopter at the top",
+        "Gang turf wars and the car radio"
+      ]
+    },
+    {
+      "version": "9",
+      "date": "2026-12-15",
+      "title": "Snowcap Peak, skiing and bikes",
+      "notes": [
+        "A ski run with a chairlift",
+        "Motorbikes and bicycles"
+      ]
+    },
+    {
+      "version": "8",
+      "date": "2026-12-15",
+      "title": "Interiors and property",
+      "notes": [
+        "Walk into shops, a diner and homes",
+        "Buy homes and businesses that pay out every morning"
+      ]
+    },
+    {
+      "version": "7",
+      "date": "2026-12-15",
+      "title": "Pine Hollow village",
+      "notes": [
+        "A village past the mountain pass, with its own job",
+        "Shinier cars, wind in the trees and birds"
+      ]
+    },
+    {
+      "version": "6",
+      "date": "2026-12-14",
+      "title": "Rain that looks like rain",
+      "notes": [
+        "Wet roads with puddles and reflections",
+        "Fences, power poles and grass along the pass"
+      ]
+    },
+    {
+      "version": "5",
+      "date": "2026-12-14",
+      "title": "Weapons and the first story missions",
+      "notes": [
+        "Pistol and SMG, a gun shop and a respray shop",
+        "Vera Kane's story missions"
+      ]
+    },
+    {
+      "version": "4",
+      "date": "2026-12-14",
+      "title": "Police, damage and missions",
+      "notes": [
+        "Health, car damage and explosions",
+        "Wanted stars and police chases",
+        "Four missions, cash and saving"
+      ]
+    }
   ]
 }
