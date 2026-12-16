@@ -207,7 +207,10 @@ export function buildVillage(k) {
     if (x > -870 && Math.abs(z - MAIN_Z) < 40) continue
     // Keep the ski run and the chairlift line clear.
     if (pisteWeight(x, z) > 0.02 || liftDist(x, z) < 9) continue
-    list.push([x, landscape(x, z, true), z, 8 + seed(i, 9103) * 10, seed(i, 9104)])
+    // v18: none standing in the sea west of the Hollow, or on the causeway to Amberveld.
+    const y = landscape(x, z, true)
+    if (y < 0.2 || (x < -1100 && Math.abs(z - MAIN_Z) < 12)) continue
+    list.push([x, y, z, 8 + seed(i, 9103) * 10, seed(i, 9104)])
   }
   for (const [x, z] of [[-958, -58], [-1050, -62], [-1100, -70], [-1072, -110], [-1112, -122], [-905, -132], [-930, -150]])
     list.push([x, 0, z, 10 + seed(x, z) * 6, seed(z, x)])

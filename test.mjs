@@ -945,3 +945,61 @@ console.log('Kenney models, figures and the Docklands passed.')
   for (const set of Object.values(F.SETS)) assert.ok(set.names.length > 0)
 }
 console.log('Living water and the forest passed.')
+
+// ---------- v18: Amberveld, the savanna island (savanna.js) ----------
+{
+  const S = await import('./savanna.js')
+  const { landscape } = await import('./highlands.js')
+  const near = (a, b, e = 0.02) => a !== null && Math.abs(a - b) < e
+  // The causeway: firm ground all the way from the end of the Hollow's main road to the island.
+  for (let x = S.CAUSEWAY.x0 - 5; x > S.CAUSEWAY.x1 - 20; x -= 3)
+    for (const dz of [-3.5, 0, 3.5]) assert.ok(near(phys.groundBelow(x, 1, S.CAUSEWAY.z + dz, 3, G.GROUND), 0.17), 'causeway at ' + x)
+  // Nothing blocks the way along it, but its parapets stop you going over the side.
+  assert.ok(!phys.rayHit({ x: -1100, y: 1, z: S.CAUSEWAY.z }, { x: S.CAUSEWAY.x1 - 15, y: 1, z: S.CAUSEWAY.z }), 'causeway is open')
+  assert.ok(phys.rayHit({ x: -1220, y: 1, z: S.CAUSEWAY.z }, { x: -1220, y: 1, z: S.CAUSEWAY.z + 9 }), 'parapet')
+  // The island is flat ground inside its wall, walled round, with a wall round the waterhole.
+  for (let i = 0; i < 300; i++) {
+    const a = (i * 2.399) % (Math.PI * 2),
+      e = 0.05 + ((i * 0.618) % 0.85)
+    const [x, z] = S.ringPoint(a, e)
+    if (S.pondD(x, z) < S.POND.r * 1.2) continue
+    assert.ok(near(phys.groundBelow(x, 1, z, 3, G.GROUND), 0.17), `island ground at ${x | 0}, ${z | 0}`)
+  }
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2
+    const [x0, z0] = S.ringPoint(a, 0.85),
+      [x1, z1] = S.ringPoint(a, 1.1)
+    if (x0 > S.ISLE.x && Math.abs(z0 - S.CAUSEWAY.z) < 8) continue
+    assert.ok(phys.rayHit({ x: x0, y: 1, z: z0 }, { x: x1, y: 1, z: z1 }), 'island wall at ' + a.toFixed(2))
+  }
+  assert.ok(phys.rayHit({ x: S.POND.x + 60, y: 0.8, z: S.POND.z }, { x: S.POND.x, y: 0.8, z: S.POND.z }), 'waterhole wall')
+  // The waterhole holds water below sea level; the plain stays just under the walking height.
+  assert.ok(S.isleGround(S.POND.x, S.POND.z) < S.SEA - 1.5)
+  assert.ok(Math.abs(S.isleGround(S.ISLE.x + 100, S.ISLE.z - 20) - 0.12) < 0.06)
+  assert.ok(S.isleGround(S.ISLE.x, S.ISLE.z + S.ISLE.rz * 1.6) < -5, 'sea round the island')
+  // Trees, mounds and kopjes keep off the track, the water and each other.
+  const L = S.layout()
+  assert.ok(L.acacias.length >= 30 && L.baobabs.length >= 4 && L.mounds.length >= 6 && L.kops.length === 4)
+  for (const t of [...L.acacias, ...L.baobabs, ...L.mounds]) {
+    assert.ok(L.trackD(t.x, t.z) > 4 && S.pondD(t.x, t.z) > S.POND.r && S.isleE(t.x, t.z) < 0.95, 'placement')
+    assert.ok(L.clearOfKopjes(t.x, t.z, 1))
+  }
+  // The sea's depth map knows the island and its still waterhole.
+  const d = S.bakeIsleDepth((x, z) => landscape(x, z, true))
+  const at = (x, z) => d.depth[Math.floor((z - d.box.z0) / d.box.cell) * d.nx + Math.floor((x - d.box.x0) / d.box.cell)]
+  const calm = (x, z) => d.calm[Math.floor((z - d.box.z0) / d.box.cell) * d.nx + Math.floor((x - d.box.x0) / d.box.cell)]
+  assert.ok(at(S.ISLE.x, S.ISLE.z) === 0 && at(S.POND.x, S.POND.z) > 1.5 && calm(S.POND.x, S.POND.z) === 1)
+  assert.ok(at(S.ISLE.x, S.ISLE.z + S.ISLE.rz * 1.4) > 8 && calm(S.ISLE.x, S.ISLE.z + S.ISLE.rz * 1.4) === 0)
+  const Sw = await import('./seawater.js')
+  const sea = Sw.createSeaWater({ scene: new T.Scene(), ground: (x, z) => landscape(x, z, true), isle: d })
+  let lo = 9,
+    hi = -9
+  for (let t = 0; t < 20; t += 0.5) {
+    sea.time.value = t
+    const h = sea.heightAt(S.POND.x, S.POND.z)
+    lo = Math.min(lo, h)
+    hi = Math.max(hi, h)
+  }
+  assert.ok(hi - lo < 0.15, 'the waterhole is still ' + (hi - lo))
+}
+console.log('Amberveld passed.')

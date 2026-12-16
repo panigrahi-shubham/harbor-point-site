@@ -4,13 +4,15 @@ import { buildVillage } from './village.js'
 import { buildRiver, riverPines } from './river.js'
 import { buildForest } from './forest.js'
 import { createSeaWater } from './seawater.js'
-import { landscape, terrainTiles } from './highlands.js'
-import { addSway } from './sway.js'
+import { landscape, terrainTiles, tileGeometry, FOG as TERRAIN_FOG } from './highlands.js'
+import { buildSavanna, bakeIsleDepth, kopjes, ISLE, CAUSEWAY } from './savanna.js'
+import { buildWildlife } from './wildlife.js'
+import { addSway, wind } from './sway.js'
 import { createInstancer, buildDocks, buildStreetProps } from './kenneyworld.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { startGame } from './game.js'
-import { cellKey, PRESETS, startPreset, detectDevice } from './graphics.js'
+import { cellKey, PRESETS, startPreset, detectDevice, terrainFog } from './graphics.js'
 // Harbor Point. Positions and measurements are in metres.
 const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(32, 1, 0.16, 3000),
@@ -1273,13 +1275,17 @@ const river = buildRiver({ scene, ground: road, solids })
 plantPines(scene, riverPines((x, z) => landscape(x, z, true)))
 buildVillage({ at, B, line, face, ground, walls, roof, entry, lot, ao, lamp, car, road, tree, pines: (l) => plantPines(scene, l) })
 // v17: KayKit broadleaf woods, bushes, boulders and grass across the west of the map.
-const sea = createSeaWater({ scene, ground: (x, z) => landscape(x, z, true), shore: shorePts })
+const sea = createSeaWater({ scene, ground: (x, z) => landscape(x, z, true), shore: shorePts, isle: bakeIsleDepth((x, z) => landscape(x, z, true)) })
 const water = sea.mesh,
   waterUniform = sea.time
 const woods = buildForest({ scene, ground: (x, z) => landscape(x, z, true), houses: scenery.houses })
 for (const pair of woods.cells) streamCells.push(pair)
 forest()
 finish()
+// v18: Amberveld, the savanna island past Pine Hollow, its animals, and a pickup by the gate.
+const savanna = buildSavanna({ scene, tileGeometry, terrainTiles, FOG: TERRAIN_FOG, terrainFog, wind, streamCells, solids })
+const wildlife = buildWildlife({ scene, savanna, kopjeList: kopjes() })
+car(CAUSEWAY.x1 - 14, CAUSEWAY.z + 9, -Math.PI / 2)
 const views = [
   [
     [-109, 53, 133],
@@ -1309,6 +1315,8 @@ const wheelMats = [
 startGame({
   streamCells,
   woods,
+  savanna,
+  wildlife,
   terrainTiles,
   scene,
   cam,

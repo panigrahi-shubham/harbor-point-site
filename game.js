@@ -440,6 +440,8 @@ export function startGame(ctx) {
       document.body.dataset.gfx = name
       ctx.sea?.setQuality(name)
       ctx.woods?.setDetail(name)
+      ctx.savanna?.setDetail(name)
+      ctx.wildlife?.setDetail(name)
     },
   })
 
@@ -3039,6 +3041,8 @@ export function startGame(ctx) {
     // Nico
     boats.update(paused ? 0 : dt, J.boat, J.car ? J.car.body.position : jb.position)
     ctx.sea?.update(cam, paused ? 0 : dt, boats.list)
+    ctx.savanna?.update(cam)
+    ctx.wildlife?.update(paused ? 0 : dt, cam, J.car ? J.car.body.position : jb.position)
     if (J.ski) skiPose(dt)
     else if (J.boat) boatPose(dt)
     else if (!J.car) {
@@ -3587,6 +3591,8 @@ export function startGame(ctx) {
     quickDrive,
     scenery: ctx.scenery,
     woods: ctx.woods,
+    savanna: ctx.savanna,
+    wildlife: ctx.wildlife,
     sea: ctx.sea,
     doors: ctx.doors,
     wet,
