@@ -1,6 +1,6 @@
 {
   "name": "harbor-point",
-  "version": "16.0.0",
+  "version": "17.0.0",
   "description": "Harbor Point: an original open-world driving and crime game in one offline HTML file",
   "scripts": {
     "build": "node build.mjs",

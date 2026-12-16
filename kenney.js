@@ -74,7 +74,7 @@ const atlases = new Map()
 export function atlas(kit, variant = 0) {
   const key = kit + variant
   if (!atlases.has(key)) {
-    const src = kit === 'roads' ? KENNEY.textures.roads : KENNEY.textures.industrial[variant]
+    const src = kit === 'roads' ? KENNEY.textures.roads : kit === 'forest' ? KENNEY.textures.forest : KENNEY.textures.industrial[variant]
     const t = imageTexture(src)
     t.minFilter = T.LinearFilter
     t.generateMipmaps = false

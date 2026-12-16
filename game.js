@@ -438,6 +438,8 @@ export function startGame(ctx) {
       const q = document.querySelector('#quality')
       if (q) q.value = graphics?.mode ?? q.value
       document.body.dataset.gfx = name
+      ctx.sea?.setQuality(name)
+      ctx.woods?.setDetail(name)
     },
   })
 
@@ -2588,7 +2590,7 @@ export function startGame(ctx) {
     if (x > 271.5 && x < 280.5 && z > -202 && z < -164) return false // its T-head
     return true
   }
-  const boats = createBoats({ scene, seaAt })
+  const boats = createBoats({ scene, seaAt, sea: ctx.sea })
   const boatSeat = new T.Vector3()
   function enterBoat(b) {
     if (missions.view()?.noBoats) return
@@ -3036,6 +3038,7 @@ export function startGame(ctx) {
     }
     // Nico
     boats.update(paused ? 0 : dt, J.boat, J.car ? J.car.body.position : jb.position)
+    ctx.sea?.update(cam, paused ? 0 : dt, boats.list)
     if (J.ski) skiPose(dt)
     else if (J.boat) boatPose(dt)
     else if (!J.car) {
@@ -3583,6 +3586,8 @@ export function startGame(ctx) {
     poles,
     quickDrive,
     scenery: ctx.scenery,
+    woods: ctx.woods,
+    sea: ctx.sea,
     doors: ctx.doors,
     wet,
     toggleCar,

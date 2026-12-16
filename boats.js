@@ -6,6 +6,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { SEA, lakeE, nearest as riverNear } from './river.js'
+import { hullMotion } from './seawater.js'
 
 export const KINDS = {
   speedboat: { name: 'Gull 22 speedboat', len: 6.4, beam: 2.3, top: 21, accel: 7, reverse: 4, turn: 1.25, hull: 0xf2f0ea, stripe: 0x1f6fb2, seat: 0x2b3440 },
@@ -32,11 +33,16 @@ export function makeWaterAt(seaAt) {
 }
 
 export function newBoat(kind, x, z, yaw) {
-  return { kind, x, z, yaw, speed: 0, side: 0, turn: 0, y: SEA, pitch: 0, roll: 0, t: Math.random() * 10, bump: 0 }
+  const k = KINDS[kind]
+  return {
+    kind, x, z, yaw, speed: 0, side: 0, turn: 0, y: SEA, pitch: 0, roll: 0, t: Math.random() * 10, bump: 0, len: k.len, beam: k.beam,
+    // v17: the hull follows the waves through damped springs (Sierra Water's hull response).
+    ride: { heave: hullMotion(6.5, 3.2), pitch: hullMotion(5.5, 2.6), roll: hullMotion(5, 1.9) },
+  }
 }
 
 // One step. inp: { throttle -1..1, steer -1..1 }. Returns the impact speed if it hit the shore.
-export function boatStep(b, inp, dt, waterAt) {
+export function boatStep(b, inp, dt, waterAt, surface = null) {
   const k = KINDS[b.kind]
   b.t += dt
   const th = inp.throttle || 0
@@ -74,12 +80,36 @@ export function boatStep(b, inp, dt, waterAt) {
   }
   b.x = nx
   b.z = nz
-  // Bob, pitch with speed and roll into turns.
+  // Ride the waves: four probes (bow, stern, port, starboard) on the same surface the water
+  // shader draws, then pitch with speed and roll into turns on top.
   b.bump = Math.max(0, b.bump - dt * 2)
   const sp = Math.abs(b.speed)
-  b.y = SEA + 0.06 * Math.sin(b.t * 1.7) + 0.03 * Math.sin(b.t * 2.9) + Math.min(0.18, sp * 0.012)
-  b.pitch += ((th > 0 ? 0.07 : 0) * Math.min(1, sp / 6) - Math.min(0.06, sp * 0.003) + 0.025 * Math.sin(b.t * 1.3) - b.pitch) * Math.min(1, dt * 3)
-  b.roll += (b.turn * Math.min(1, sp / 8) * 0.22 + 0.03 * Math.sin(b.t * 1.1) + b.bump * 0.1 * Math.sin(b.t * 30) - b.roll) * Math.min(1, dt * 4)
+  let heave, wavePitch, waveRoll
+  if (surface) {
+    const a = k.len * 0.42,
+      c = k.beam * 0.45
+    const bow = surface(b.x + fx * a, b.z + fz * a),
+      stern = surface(b.x - fx * a, b.z - fz * a),
+      port = surface(b.x + fz * c, b.z - fx * c),
+      stbd = surface(b.x - fz * c, b.z + fx * c),
+      mid = surface(b.x, b.z)
+    heave = (bow + stern + port + stbd + mid * 2) / 6
+    wavePitch = Math.atan2(bow - stern, 2 * a)
+    waveRoll = Math.atan2(port - stbd, 2 * c)
+  } else {
+    heave = SEA + 0.06 * Math.sin(b.t * 1.7) + 0.03 * Math.sin(b.t * 2.9)
+    wavePitch = 0.025 * Math.sin(b.t * 1.3)
+    waveRoll = 0.03 * Math.sin(b.t * 1.1)
+  }
+  // Planing: the hull lifts and the bow rises with speed.
+  const plane = Math.min(0.18, sp * 0.012)
+  const trim = (th > 0 ? 0.07 : 0) * Math.min(1, sp / 6) - Math.min(0.06, sp * 0.003)
+  const bank = b.turn * Math.min(1, sp / 8) * 0.22 + b.bump * 0.1 * Math.sin(b.t * 30)
+  if (dt > 0) {
+    b.y = b.ride.heave(b.y, heave + plane, dt)
+    b.pitch = b.ride.pitch(b.pitch, Math.max(-0.3, Math.min(0.3, wavePitch * 0.85 + trim)), dt)
+    b.roll = b.ride.roll(b.roll, Math.max(-0.35, Math.min(0.35, waveRoll * 0.8 + bank)), dt)
+  }
   return hit
 }
 
@@ -157,19 +187,10 @@ export function boatGeometry(kind) {
   g.computeBoundingSphere()
   return g
 }
-// A V of foam behind a moving boat, scaled by speed.
-export function wakeGeometry() {
-  const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, -3.2, 0, -14, 3.2, 0, -14, -0.6, 0, 0.8, 0.6, 0, 0.8, 0, 0, -6], 3))
-  g.setAttribute('uv', new T.Float32BufferAttribute([0.5, 0, 0, 1, 1, 1, 0.3, 0, 0.7, 0, 0.5, 0.6], 2))
-  g.setIndex([0, 2, 1, 3, 4, 5])
-  return g
-}
-
-export function createBoats({ scene, seaAt }) {
+export function createBoats({ scene, seaAt, sea }) {
   const waterAt = makeWaterAt(seaAt)
+  const surface = sea ? sea.heightAt : null
   const mat = new T.MeshLambertMaterial({ vertexColors: true })
-  const foam = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, side: T.DoubleSide })
   const geos = {}
   const list = []
   for (const d of DOCKS) {
@@ -178,13 +199,10 @@ export function createBoats({ scene, seaAt }) {
     mesh.castShadow = false
     mesh.receiveShadow = false
     mesh.rotation.order = 'YXZ'
-    const wake = new T.Mesh(wakeGeometry(), foam.clone())
-    wake.renderOrder = 2
-    scene.add(mesh, wake)
+    scene.add(mesh)
     const b = newBoat(d.kind, d.x, d.z, d.yaw)
     b.dock = d
     b.mesh = mesh
-    b.wake = wake
     b.water = d.water
     list.push(b)
     place(b)
@@ -192,20 +210,13 @@ export function createBoats({ scene, seaAt }) {
   function place(b) {
     b.mesh.position.set(b.x, b.y, b.z)
     b.mesh.rotation.set(-b.pitch, b.yaw, b.roll)
-    const sp = Math.abs(b.speed)
-    b.wake.visible = sp > 2
-    b.wake.position.set(b.x - Math.sin(b.yaw) * KINDS[b.kind].len * 0.45, SEA + 0.03, b.z - Math.cos(b.yaw) * KINDS[b.kind].len * 0.45)
-    b.wake.rotation.set(0, b.yaw, 0)
-    const s = Math.min(1, sp / 14)
-    b.wake.scale.set(0.4 + s * 0.8, 1, 0.3 + s)
-    b.wake.material.opacity = 0.18 + s * 0.4
   }
   // Boats nobody drives drift to a stop. A boat left far from its dock goes back there once the
   // player is well away from both.
   function update(dt, driven, me) {
     for (const b of list) {
       if (b !== driven) {
-        boatStep(b, {}, dt, waterAt)
+        boatStep(b, {}, dt, waterAt, surface)
         const away = Math.hypot(b.x - b.dock.x, b.z - b.dock.z) > 12
         if (away && Math.hypot(me.x - b.x, me.z - b.z) > 180 && Math.hypot(me.x - b.dock.x, me.z - b.dock.z) > 180) {
           Object.assign(b, { x: b.dock.x, z: b.dock.z, yaw: b.dock.yaw, speed: 0, side: 0, turn: 0 })
@@ -227,5 +238,5 @@ export function createBoats({ scene, seaAt }) {
     }
     return best
   }
-  return { list, update, near, waterAt, place, step: (b, inp, dt) => boatStep(b, inp, dt, waterAt) }
+  return { list, update, near, waterAt, place, step: (b, inp, dt) => boatStep(b, inp, dt, waterAt, surface) }
 }

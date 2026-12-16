@@ -29,6 +29,7 @@ export const PRESETS = {
     carNear: 55,
     wheels: [26, 4],
     pines: 45,
+    mid: 180, // v17: broadleaf trees and crags
     terrain: 150,
     tufts: 0,
     people: [28, 14],
@@ -48,6 +49,7 @@ export const PRESETS = {
     carNear: 95,
     wheels: [45, 10],
     pines: 140,
+    mid: 520,
     terrain: 280,
     tufts: 1,
     people: [55, 28],
@@ -67,6 +69,7 @@ export const PRESETS = {
     carNear: 170,
     wheels: [55, 14],
     pines: 230,
+    mid: 1100,
     terrain: 430,
     tufts: 2,
     people: [85, 44],
@@ -187,7 +190,7 @@ export function createStreaming({ scene, cam, renderer }) {
     let drawn = 0
     for (const c of cells) {
       const d = distTo(c.at, c.r)
-      const limit = c.kind === 'detail' ? cfg.detail : draw
+      const limit = c.kind === 'detail' ? cfg.detail : c.kind === 'mid' ? Math.min(draw, cfg.mid || draw) : draw
       const show = d < limit
       if (show !== c.shown) {
         c.shown = show

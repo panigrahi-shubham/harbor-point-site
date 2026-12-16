@@ -2,6 +2,8 @@ import { buildHighlands } from './highlands.js'
 import { buildScenery, plantPines } from './scenery.js'
 import { buildVillage } from './village.js'
 import { buildRiver, riverPines } from './river.js'
+import { buildForest } from './forest.js'
+import { createSeaWater } from './seawater.js'
 import { landscape, terrainTiles } from './highlands.js'
 import { addSway } from './sway.js'
 import { createInstancer, buildDocks, buildStreetProps } from './kenneyworld.js'
@@ -351,6 +353,7 @@ const islandMats = []
 const shore = (x) => 29 - 0.00208 * Math.max(x + 42, 0) ** 2
 const tangent = (x) => Math.atan(0.00416 * Math.max(0, x + 42))
 const edge = (x) => shore(x) + 5.5 / Math.cos(tangent(x))
+let shorePts = []
 function island(pad, y, c, m) {
   let pts = []
   for (let x = -215; x <= 205; x += 3) pts.push([x, edge(x) + pad * (1 + Math.sin(x * 0.042) * 0.075)])
@@ -371,6 +374,7 @@ function island(pad, y, c, m) {
     [-244 - pad, 10],
     [-215 - pad * 0.4, 32 + pad],
   )
+  if (pad === 37) shorePts = pts // v17: the sea's depth is measured from this beach outline
   const shape = new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z)))
   const geo = new T.ShapeGeometry(shape)
   geo.rotateX(-PI / 2)
@@ -384,43 +388,8 @@ function island(pad, y, c, m) {
 }
 island(37, -0.24, 0xe6cfab, sand)
 island(0, 0.01, 0xa2ae74, grass)
-const waterUniform = { value: 0 }
-const water = new T.Mesh(
-  new T.PlaneGeometry(4500, 4500),
-  new T.ShaderMaterial({
-    uniforms: {
-      time: waterUniform,
-      uFogD: { value: 0 },
-      uTint: { value: new T.Color(1, 1, 1) },
-      uFog: { value: new T.Color(0.5, 0.66, 0.82) },
-      uGlint: { value: new T.Vector4(0, 1, 0, 0) },
-    },
-    vertexShader: `varying vec3 wp; void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-    fragmentShader: `varying vec3 wp; uniform float time, uFogD; uniform vec3 uTint, uFog; uniform vec4 uGlint;
- float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
- float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
- void main(){
- vec2 p=wp.xz;float d=distance(cameraPosition,wp);
- float r=max(p.x+42.,0.);
- float s=p.y-66.+.00208*r*r-5.5*sqrt(1.+.00416*.00416*r*r)-2.775*sin(p.x*.042)+1.7*(noise(p*.27)-.5);
- float coast=(1.-smoothstep(2.,64.,s))*smoothstep(-12.,1.,s)*(1.-smoothstep(205.,252.,p.x))*smoothstep(-255.,-214.,p.x);
- float a=noise(p*vec2(.42,2.4)+time*.38)+.5*noise(p*vec2(.76,4.6)-time*.39)+.24*noise(p*vec2(1.7,9.)+time*.6);
- vec3 color=mix(vec3(.056,.151,.278),vec3(.19,.418,.363),coast);
- color=mix(color,vec3(.68,.60,.405),coast*(1.-smoothstep(0.,11.,s))*.86);
- color+=((a-.82)*.059+smoothstep(1.28,1.59,a)*.17)*exp(-d*.004);
- color+=.018*(noise(p*vec2(.033,.48)+.155*time)-.5);
- color*=uTint;
- vec3 vd=normalize(wp-cameraPosition), rd=reflect(vd,normalize(vec3((a-.9)*.035,1.,(noise(p*.6+time*.5)-.5)*.05)));
- color+=uGlint.w*pow(max(dot(rd,uGlint.xyz),0.),180.)*vec3(1.,.93,.8);
- color=mix(color,uFog,max(1.-exp(-d*.00061),1.-exp(-pow(uFogD*d,2.))));
- gl_FragColor=vec4(color,1.);
- #include <colorspace_fragment>
- }`,
-  }),
-)
-water.rotation.x = -PI / 2
-water.position.y = -0.32
-scene.add(water)
+// v17: the sea, Otter Lake and the lower river are one living water surface (seawater.js), made
+// once the highlands exist (it bakes the lake's depth from the terrain).
 
 // Broadleaf trees. Each crown uses a set of small cutout sprays with radial normals.
 const leaves = texture(128, (c, n) => {
@@ -1303,6 +1272,12 @@ const scenery = buildScenery(scene)
 const river = buildRiver({ scene, ground: road, solids })
 plantPines(scene, riverPines((x, z) => landscape(x, z, true)))
 buildVillage({ at, B, line, face, ground, walls, roof, entry, lot, ao, lamp, car, road, tree, pines: (l) => plantPines(scene, l) })
+// v17: KayKit broadleaf woods, bushes, boulders and grass across the west of the map.
+const sea = createSeaWater({ scene, ground: (x, z) => landscape(x, z, true), shore: shorePts })
+const water = sea.mesh,
+  waterUniform = sea.time
+const woods = buildForest({ scene, ground: (x, z) => landscape(x, z, true), houses: scenery.houses })
+for (const pair of woods.cells) streamCells.push(pair)
 forest()
 finish()
 const views = [
@@ -1333,6 +1308,7 @@ const wheelMats = [
 ]
 startGame({
   streamCells,
+  woods,
   terrainTiles,
   scene,
   cam,
@@ -1342,6 +1318,7 @@ startGame({
   glow,
   water,
   waterUniform,
+  sea,
   $,
   views,
   solids,

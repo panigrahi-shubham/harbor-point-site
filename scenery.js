@@ -402,5 +402,5 @@ export function buildScenery(scene, houses = HOUSES) {
     tuftMesh.count = level >= 2 ? tufts.length : level === 1 ? tufts.length >> 1 : 0
     tuftMesh.visible = level > 0
   }
-  return { meshes, wires, setDetail, counts: { pines: pines.length, tufts: tufts.length, fence: fence.length, poles: poles.length, chevrons: boards.length } }
+  return { meshes, wires, setDetail, houses, counts: { pines: pines.length, tufts: tufts.length, fence: fence.length, poles: poles.length, chevrons: boards.length } }
 }

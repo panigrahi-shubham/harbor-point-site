@@ -397,6 +397,9 @@ export function createEnvironment(ctx) {
     wu.uTint.value.setScalar(lerp(1, 0.07, night) * lerp(1, 0.72, w.dark)).lerp(tmp.set(0xffb48a), dusk * 0.25)
     wu.uFog.value.copy(hor)
     wu.uFogD.value = Math.max(0, w.fog - 0.00102) * 1.1
+    wu.uSkyTop.value.copy(sky.material.uniforms.top.value)
+    wu.uSkyHor.value.copy(hor)
+    wu.uWind.value = Math.min(1, 0.2 + (w.wind || 0) * 0.55 + (w.storm || 0) * 0.35)
     wu.uGlint.value.set(keyDir.x, keyDir.y, keyDir.z, (useSun ? sunUp * w.sun : moonUp * 0.6 * cloudDim) * 1.4)
 
     // Rain, snow and lightning

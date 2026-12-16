@@ -1,6 +1,17 @@
-# Harbor Point v16.0 · Animated people and the Docklands
+# Harbor Point v17.0 · Living water and broadleaf woods
 
-Open **Harbor-Point-v16.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+Open **Harbor-Point-v17.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+
+## v17: living water and broadleaf woods
+
+- **Living water** (`seawater.js`). The sea, Otter Lake and the lower Silverrun are one surface that follows the camera. Real swell lifts it near you (peaked waves, bigger in wind and storms, small on the lake, dying in the shallows), and the same waves bend the light all the way to the horizon. It reflects the sky with a proper Fresnel falloff, catches the sun and moon, and shows its depth: a sandy turquoise shelf off the beaches that deepens to blue, and on the lake and river the real gravel bed shows through the shallows. Foam laps along every beach and bank, whitecaps break on crests in strong wind, and the beach's depth now comes from its actual outline.
+- **Boats ride the waves.** Each boat feels the surface at its bow, stern and both sides, so it heaves, pitches and rolls with the swell through damped springs, then trims and banks on top of that as before. Driving leaves a proper V-shaped wake: two foam arms spreading at the classic angle plus white propwash, fading over about 15 seconds. The old foam triangle is gone.
+- Two pieces of the water come from **Sierra Water by Rehan** (MIT, `SIERRA-LICENSE.txt`): the wave-and-foam surface texture and the hull spring. The rest is written for this game.
+- **Broadleaf woods** (`forest.js`), from the **KayKit Forest Nature Pack** by Kay Lousberg (CC0, `assets/kaykit/License.txt`). About 400 broadleaf trees grow in clumps among the pines on Verdant Pass, with bushes along the verges, big half-buried crags on the slopes, bare snags near the snow line, rocks, bushes and grass on the Silverrun's banks and Otter Lake's shore, and meadow round Pine Hollow and the camp. Nothing grows on roads, trails, the ski run, the lift line, by the farmhouses or in water. The pack's palette is toned down a little to sit with the rest of the world (`tools/kaykit_palette.py`), and every piece gets its own shade.
+- Everything in one 160 m cell is merged into at most five meshes, so the woods stream like the rest of the world. Trees and crags have their own draw distance (Phone 180 m, Balanced 520 m, High 1,100 m). The Phone preset draws half the trees, bushes and stones and no grass, and its water uses three waves and one texture sample per pixel.
+- Phone preset in the same headless test (844 x 390, software rendering, so compare versions not devices): town 283 ms (v16 300), beach 83 ms (67), Verdant Pass 167 ms (150), Otter Lake 167 ms (100), Pine Hollow 150 ms (134).
+
+Saves are unchanged.
 
 ## v16: animated people and the Docklands (Kenney models)
 

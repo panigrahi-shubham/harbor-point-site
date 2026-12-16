@@ -884,3 +884,64 @@ console.log('Fists and boats passed.')
   for (const [c, hx, , hz] of solids) assert.ok(c.z + hz <= -249.9 && STREETS.every((s) => Math.abs(s - c.x) > hx + 4), 'colliders clear of the roads')
 }
 console.log('Kenney models, figures and the Docklands passed.')
+
+// ---------- v17: living water (seawater.js) and the KayKit forest (forest.js) ----------
+{
+  const Sw = await import('./seawater.js')
+  const Bo = await import('./boats.js')
+  const { landscape } = await import('./highlands.js')
+  const sc = new T.Scene()
+  const sea = Sw.createSeaWater({ scene: sc, ground: (x, z) => landscape(x, z, true) })
+  // Open sea has swell, a few tenths of a metre either way; the beach line is calm; the lake is gentle.
+  let lo = 9, hi = -9
+  for (let t = 0; t < 20; t += 0.5) {
+    sea.time.value = t
+    const h = sea.heightAt(150, 300)
+    lo = Math.min(lo, h)
+    hi = Math.max(hi, h)
+  }
+  assert.ok(hi - lo > 0.25 && hi - lo < 2, 'sea swell ' + (hi - lo))
+  assert.ok(Math.abs(sea.heightAt(-574, 10) - Sw.SEA) < 0.2, 'lake is gentle')
+  assert.ok(sea.depthAt(-574, 10) > 1.5, 'Otter Lake is deep in the middle')
+  // The hull spring settles on its target.
+  const spring = Sw.hullMotion(6.5, 3.2)
+  let y = spring(0, 0, 0)
+  for (let i = 0; i < 300; i++) y = spring(y, 1, 1 / 60)
+  assert.ok(Math.abs(y - 1) < 0.01, 'hull settles ' + y)
+  // A boat on the swell heaves, pitches and rolls with the surface.
+  const b = Bo.newBoat('speedboat', 150, 300, 0.4)
+  const waterAt = () => true
+  let maxPitch = 0,
+    minY = 9,
+    maxY = -9
+  for (let i = 0; i < 60 * 15; i++) {
+    sea.time.value = i / 60
+    Bo.boatStep(b, {}, 1 / 60, waterAt, sea.heightAt)
+    if (i > 120) {
+      maxPitch = Math.max(maxPitch, Math.abs(b.pitch))
+      minY = Math.min(minY, b.y)
+      maxY = Math.max(maxY, b.y)
+    }
+  }
+  assert.ok(maxY - minY > 0.1 && maxPitch > 0.01 && maxPitch < 0.3, `boat rides ${maxY - minY} ${maxPitch}`)
+  // Wakes: a moving boat leaves a trail of points behind its stern.
+  const cam = new T.PerspectiveCamera()
+  const mover = Bo.newBoat('speedboat', 0, 300, 0)
+  mover.speed = 15
+  for (let i = 0; i < 40; i++) {
+    mover.z += 15 * 0.1
+    sea.update(cam, 0.1, [mover])
+  }
+  const tr = sea.uniforms.uTrail.value
+  assert.ok(tr[5].z > 0 && tr[0].z === 0 && tr[5].w > 10, 'wake trail')
+  assert.ok(sea.uniforms.uBoat.value[0].w === 1)
+
+  // Forest: nothing grows on the pass road, in the lake, on the ski run or by the farmhouses.
+  const F = await import('./forest.js')
+  const { gate, bend, width } = await import('./highlands.js')
+  for (let t = 10; t < 640; t += 7) assert.ok(!F.canGrow(gate(t), bend(t) + width(t) * 0.5, 5, 0, []), 'road at ' + t)
+  assert.ok(!F.canGrow(-574, 10, 5, 0, []), 'lake')
+  assert.ok(!F.canGrow(-1000, -80, 5, 0, []), 'Pine Hollow basin')
+  for (const set of Object.values(F.SETS)) assert.ok(set.names.length > 0)
+}
+console.log('Living water and the forest passed.')

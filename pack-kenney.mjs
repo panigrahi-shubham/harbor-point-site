@@ -12,11 +12,19 @@ const SIZE = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }
 const COUNT = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }
 
 function readGLB(file) {
-  const buf = fs.readFileSync(file)
+  let buf, json, bin
+  if (file.endsWith('.gltf')) {
+    // v17: KayKit ships .gltf + one external .bin.
+    json = JSON.parse(fs.readFileSync(file, 'utf8'))
+    buf = fs.readFileSync(file.replace(/[^/]+$/, '') + json.buffers[0].uri)
+    bin = 0
+  } else {
+    buf = fs.readFileSync(file)
+    const jsonLen = buf.readUInt32LE(12)
+    json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString())
+    bin = 20 + jsonLen + 8
+  }
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
-  const jsonLen = dv.getUint32(12, true)
-  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString())
-  const bin = 20 + jsonLen + 8
   json.read = (i) => {
     const a = json.accessors[i],
       v = json.bufferViews[a.bufferView],
@@ -74,6 +82,7 @@ function quantise(pos, nrm, uv, idx, extra = {}, skin = null) {
   for (let i = 0; i < n0; i++) {
     const p = [0, 1, 2].map((j) => Math.round(((pos[i * 3 + j] - min[j]) / (max[j] - min[j] || 1)) * 65535 - 32768))
     const q = [0, 1, 2].map((j) => Math.round(Math.max(-1, Math.min(1, nrm[i * 3 + j])) * 127))
+    if (uv[i * 2] > 1.001) console.warn('uv out of range', uv[i * 2])
     const u = [0, 1].map((j) => Math.round(Math.max(0, Math.min(1, uv[i * 2 + j])) * 65535))
     const s = skin ? [...skin.sj.subarray(i * 4, i * 4 + 4), ...skin.sw.subarray(i * 4, i * 4 + 4)] : []
     const key = [...p, ...q, ...u, ...s].join()
@@ -101,7 +110,7 @@ function quantise(pos, nrm, uv, idx, extra = {}, skin = null) {
 }
 
 // Static model: every mesh node, with its world transform, merged into one geometry.
-function staticModel(file) {
+function staticModel(file, uScale = 1) {
   const g = readGLB(file)
   const pos = [],
     nrm = [],
@@ -123,7 +132,7 @@ function staticModel(file) {
           pos.push(v.x, v.y, v.z)
           v.set(N[k * 3], N[k * 3 + 1], N[k * 3 + 2]).applyMatrix3(nm).normalize()
           nrm.push(v.x, v.y, v.z)
-          uv.push(U[k * 2], U[k * 2 + 1])
+          uv.push(U[k * 2] * uScale, U[k * 2 + 1])
         }
         for (const x of g.read(p.indices)) idx.push(base + x)
       }
@@ -207,10 +216,16 @@ const out = {
   characters: Object.fromEntries(list('characters').map((f) => [f.replace('character-', '').replace('.glb', ''), character(SRC + 'characters/' + f)])),
   animations: Object.fromEntries(list('animations').map((f) => [f.replace('.glb', ''), animation(SRC + 'animations/' + f)])),
   industrial: Object.fromEntries(list('industrial').map((f) => [f.replace('.glb', ''), staticModel(SRC + 'industrial/' + f)])),
+  // v17: KayKit Forest Nature Pack (Kay Lousberg, CC0): trees, bushes, rocks and grass.
+  forest: Object.fromEntries(
+    fs.readdirSync('assets/kaykit/src').filter((f) => f.endsWith('.gltf')).sort()
+      .map((f) => [f.replace('_Color1.gltf', '').replace('_Singlesided', ''), staticModel('assets/kaykit/src/' + f, 8)]),
+  ),
   roads: Object.fromEntries(list('roads').map((f) => [f.replace('.glb', ''), staticModel(SRC + 'roads/' + f)])),
   textures: {
     industrial: ['colormap', 'variation-a', 'variation-b', 'variation-c'].map((n) => png(`industrial/${n}.png`)),
     roads: png('roads/colormap.png'),
+    forest: fs.readFileSync('assets/kaykit/forest.png').toString('base64'),
     face: { m: fs.readFileSync('assets/kenney/face-m.png').toString('base64'), f: fs.readFileSync('assets/kenney/face-f.png').toString('base64') },
   },
 }
