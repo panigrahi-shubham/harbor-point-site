@@ -14,4 +14,4 @@ d['releases'] = [r for r in d['releases'] if r['version'] != v]
 d['releases'].insert(0, {"version": v, "date": datetime.date.today().isoformat(), "title": t, "notes": notes})
 json.dump(d, open('releases.json', 'w'), indent=2, ensure_ascii=False)
 PY
-echo "Version $version is in play/index.html and releases.json. Deploy the folder to publish it."
+echo "Version $version is in play/index.html and releases.json. Commit and push to publish it."
