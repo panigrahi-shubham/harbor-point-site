@@ -19,7 +19,26 @@ export function drawWorld(k, shore, streets, rows) {
   land(36, '#b2a889')
   land(5, '#293b43')
   k.fillStyle = '#254333'
-  k.fillRect(-1150, -430, 899, 630)
+  k.beginPath()
+  k.moveTo(-1150, -430)
+  k.lineTo(-1015, -447)
+  k.lineTo(-865, -426)
+  k.lineTo(-720, -441)
+  k.lineTo(-560, -418)
+  k.lineTo(-410, -432)
+  k.lineTo(-251, -430)
+  k.lineTo(-260, -305)
+  k.lineTo(-247, -185)
+  k.lineTo(-261, -62)
+  k.lineTo(-245, 72)
+  k.lineTo(-263, 200)
+  k.lineTo(-455, 208)
+  k.lineTo(-635, 193)
+  k.lineTo(-815, 207)
+  k.lineTo(-1004, 187)
+  k.lineTo(-1155, 171)
+  k.closePath()
+  k.fill()
   // v19: Northwood, its wooded slopes, the bridge and the loop road.
   k.fillStyle = '#2b4a35'
   k.fillRect(NW.x0 - 60, NW.z0 - 70, NW.x1 - NW.x0 + 120, NW.z1 - NW.z0 + 70)
@@ -316,7 +335,11 @@ export function dashboard({ $, shore, streets, rows }) {
                       : '')
     }
     const district =
-      p.x < -879
+      p.x < -1310
+        ? 'Amberveld'
+        : p.z < -380 && p.x > -260 && p.x < 260
+          ? 'Northwood'
+          : p.x < -879
         ? p.z < -150 && basinE(p.x, p.z) > 0.98
           ? PEAK
           : NAME
@@ -335,7 +358,7 @@ export function dashboard({ $, shore, streets, rows }) {
                   : 'Harbor Heights'
     const name = inGame ? district : 'Harbor Point'
     if ($('#district').textContent !== name) $('#district').textContent = name
-    $('#sub').textContent = inGame ? (car ? (J.car.bike === 'cycle' ? 'Cycling' : J.car.bike ? 'Riding' : 'Driving') : J.boat ? 'Boating' : J.ski ? (J.ski.phase === 'lift' ? 'Chairlift' : 'Skiing') : J.inWater ? 'Swimming' : 'On foot') : 'Free roam'
+    $('#sub').textContent = inGame ? (car ? (J.car.bike === 'cycle' ? 'Cycling' : J.car.bike ? 'Riding' : 'Driving') : J.boat ? 'Boating' : J.ski ? (J.ski.phase === 'lift' ? 'Chairlift' : J.ski.phase === 'zip' ? 'Zipline' : 'Skiing') : J.inWater ? 'Swimming' : 'On foot') : 'Free roam'
     if (inGame && (t - last > 0.045 || paused)) {
       map(p, cam, cars, blips, t)
       last = t

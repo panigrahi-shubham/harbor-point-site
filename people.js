@@ -243,6 +243,18 @@ export function pose(h, kind, dt, o = {}) {
     h.arms[0].rotation.z = -0.22
     h.arms[1].rotation.z = 0.22
     if (o.air) h.legs[0].rotation.x = h.legs[1].rotation.x = -0.6
+  } else if (kind === 'zip') {
+    // Hanging from the zipline trolley: arms up on the straps, legs swinging a little.
+    h.phase += dt * 2.2
+    const s = Math.sin(h.phase)
+    h.torso.position.y = 0.9
+    h.torso.rotation.x = -0.08
+    h.head.rotation.x = -0.15
+    h.arms[0].rotation.x = h.arms[1].rotation.x = -2.95
+    h.arms[0].rotation.z = 0.12
+    h.arms[1].rotation.z = -0.12
+    h.legs[0].rotation.x = -0.35 + s * 0.12 * (o.speed || 0)
+    h.legs[1].rotation.x = -0.2 - s * 0.12 * (o.speed || 0)
   } else if (kind === 'chair') {
     h.torso.position.y = 0.92
     h.torso.rotation.x = -0.05

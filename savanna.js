@@ -9,6 +9,8 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { MAIN, MAIN_Z } from './hollow.js'
 import { addSway } from './sway.js'
+import { buildLighthouse, lighthousePhysics } from './lighthouse.js'
+import { rallyCourse, buildRallyArch } from './rally.js'
 
 const { sin, cos, abs, max, min, sqrt, hypot, atan2, floor, PI } = Math
 export const SEA = -0.32
@@ -185,6 +187,10 @@ export function layout() {
   })
   const clearOfKopjes = (x, z, pad) => kopjeList.every((k) => hypot(x - k.x, z - k.z) > k.r + pad)
   const things = []
+  // v20: the lighthouse stands on the south-east shore, facing the open sea.
+  const [lx, lz] = ringPoint(1.15, 0.92)
+  const lighthouse = { x: lx, z: lz, yaw: 1.15 }
+  things.push({ x: lx, z: lz, r: 20 })
   const free = (x, z, pad) => things.every((t) => hypot(x - t.x, z - t.z) > t.r + pad)
   const okAt = (x, z, pad, e = 0.9) =>
     isleE(x, z) < e && pondD(x, z) > POND.r * 1.15 + pad && trackD(x, z) > 4 + pad && clearOfKopjes(x, z, pad + 2) && free(x, z, pad) && !(x > ISLE.x + 150 && abs(z - CAUSEWAY.z) < 12 + pad)
@@ -242,7 +248,7 @@ export function layout() {
     bushes.push({ x, z, s: 0.6 + r() * 0.8, yaw: r() * PI * 2, v: floor(r() * 3) })
     things.push({ x, z, r: 1 })
   }
-  lay = { loop, spur, trackPts, trackD, kops, baobabs, acacias, mounds, bushes, clearOfKopjes }
+  lay = { loop, spur, trackPts, trackD, lighthouse, kops, baobabs, acacias, mounds, bushes, clearOfKopjes }
   return lay
 }
 
@@ -294,6 +300,7 @@ export function savannaPhysics({ fixed, M, G }) {
   for (const t of L.acacias) fixed(t.x, 1.5, t.z, 0.22 * t.s, 1.5, 0.22 * t.s)
   for (const t of L.baobabs) fixed(t.x, 3, t.z, 1.7 * t.s, 3, 1.7 * t.s, t.yaw)
   for (const m of L.mounds) fixed(m.x, 1, m.z, 0.7 * m.s, 1, 0.7 * m.s, m.yaw)
+  lighthousePhysics(fixed, L.lighthouse)
 }
 function seg(fixed, [x0, z0], [x1, z1], hy = 12) {
   const len = hypot(x1 - x0, z1 - z0)
@@ -1047,6 +1054,9 @@ export function buildSavanna({ scene, tileGeometry, terrainTiles, FOG, terrainFo
     scene.add(mesh)
     streamCells.push([mesh, 'mid'])
   }
+  const lighthouse = buildLighthouse({ scene, streamCells, ground: (x, z) => isleGround(x, z), lh: L.lighthouse })
+  const rally = rallyCourse(L)
+  buildRallyArch({ scene, course: rally, ground: (x, z) => isleGround(x, z) })
   const grass = buildGrass(scene, L, wind)
   grass.setDetail('high')
   // The lion's seat: the top of the first kopje's crowning boulder.
@@ -1058,6 +1068,8 @@ export function buildSavanna({ scene, tileGeometry, terrainTiles, FOG, terrainFo
   return {
     layout: L,
     grass,
+    lighthouse,
+    rally,
     seat: { x: seat.x, z: seat.z, y: seatY - 0.05, yaw: seat.yaw },
     setDetail: (name) => grass.setDetail(name),
     update(cam) {

@@ -1,6 +1,15 @@
-# Harbor Point v19.0 · Northwood
+# Harbor Point v20.0 · Lighthouse, zipline and rally
 
-Open **Harbor-Point-v19.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+Open **Harbor-Point-v20.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+
+## v20: lighthouse, zipline, rally and a fogged atlas
+
+- **Amberveld lighthouse** (`lighthouse.js`). A red-and-white tower on the island's south-east shore with a gallery, a glazed lantern room, a red dome and a keeper's cottage. At dusk, at night and in storms or fog the lamp glows and two beams sweep slowly round over the sea; you can see it from across the strait.
+- **Northwood zipline** (`northwood.js`, `game.js`). A 32 m timber tower in the west of the valley and a 340 m cable over the treetops and the loop road to a landing tower in the south-east. Walk to the foot of the west tower and press **E**. Gravity pulls you down the sagging cable (up to about 90 km/h), hold **S** to brake, and the brake block slows you before the landing. Trees are cleared along the line.
+- **Amberveld rally** (`rally.js`). A one-lap time trial round the island's dirt loop. Drive any car or bike through the chequered arch just north of where the causeway track meets the loop and the clock starts; pass 10 checkpoints in order (blue rings, also on the minimap) and come back through the arch. First finish pays $500 and every new record $250. Getting out or leaving the track ends the run. The best time is saved.
+- **Atlas fixes** for the uploaded world map: places you have not found yet show as "Not found yet" instead of their names, and Amberveld and Northwood stay under fog until you first go there (the island appears with its shallows, the sea round it stays dark). The fog now fades softly at its edges, and the open sea beyond the explored coast follows the nearest explored ground. The atlas marks the lighthouse, zipline and rally start once uncovered. The HUD now names Amberveld and Northwood.
+- Saves gain `regions` and `rallyBest`; older saves load as before.
+- Phone preset in the headless test (844 x 390, software rendering): town 133 ms, Northwood by the zipline tower 180 ms, Amberveld lighthouse at night 136 ms.
 
 ## v19: Northwood, clouds, and a real walk
 

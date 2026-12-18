@@ -33,7 +33,9 @@ import { createActors, gunFor } from './actors.js'
 import { createRunner } from './race.js'
 import { CONTACT } from './story.js'
 import { buildInteriors, ROOMS, dance } from './interiors.js'
-import { createFog, placeAt, findPlace, placesList, foundCount, CLUB_DOOR, ALL_FOUND_BONUS, clubOpen, DRINK_PRICE } from './explore.js'
+import { ZIP, ZIP_BOARD, ZIP_YAW, zipPoint, zipSlope } from './northwood.js'
+import { createRally, fmtTime } from './rally.js'
+import { createFog, placeAt, findPlace, placesList, foundCount, CLUB_DOOR, ALL_FOUND_BONUS, clubOpen, DRINK_PRICE, regionAt } from './explore.js'
 import { createBigMap } from './bigmap.js'
 import { createTalk } from './voice.js'
 import { SCENES, SPEAKERS, pedLine, copLine, BOUNCER, djBreak, talkSegment, songTitle, STATION_TAGS, STATION_DJ } from './dialogue.js'
@@ -842,6 +844,7 @@ export function startGame(ctx) {
     combatTick(dt)
     turfTick(dt)
     exploreTick(dt)
+    rallyTick(dt)
     shopTick()
     garageTick(dt)
     if (wanted.update(dt, police.seen || heli.h.seen) === 'cleared') {
@@ -1494,6 +1497,8 @@ export function startGame(ctx) {
     exploreT = 0.25
     const p = J.car?.body.position || jb.position
     if (fog.reveal(p.x, p.z)) fogStamp++
+    const land = regionAt(p.x, p.z)
+    if (land && !save.regions[land.id]) { save.regions[land.id] = 1; fogStamp++; persist() }
     const place = placeAt(save.found, p.x, p.z)
     if (place) {
       const pay = findPlace(save, place.id)
@@ -1876,6 +1881,91 @@ export function startGame(ctx) {
     audio.door()
     toast('Up ' + PEAK + '. Skis on.', 2.4)
   }
+  // v20: the Northwood zipline. It borrows the ski state (J.ski.phase 'zip'), so guns, cars and
+  // the walking physics stay off while Nico hangs from the cable.
+  const zipTrolley = ctx.northwood?.trolley
+  const zipPos = {}
+  const ZIP_HANG = 2.75
+  function nearZip() {
+    if (J.car || J.ski || inside || !zipTrolley) return false
+    return Math.hypot(jb.position.x - ZIP_BOARD.x, jb.position.z - ZIP_BOARD.z) < 4
+  }
+  function startZip() {
+    if (wanted.stars) return toast('Lose the police first.', 2)
+    J.ski = { phase: 'zip', t: 0, u: 0.003, v: 2.5 }
+    world.removeBody(jb)
+    jb.velocity.setZero()
+    zipTrolley.visible = true
+    audio.door()
+    toast('Up the tower and off you go. Hold S to brake.', 2.6)
+  }
+  function zipTick(dt) {
+    const k = J.ski
+    k.t += dt
+    const sl = zipSlope(k.u)
+    const brake = playing() && axis()[1] < 0
+    k.v += (-9.8 * sl / Math.sqrt(1 + sl * sl) - 0.0032 * k.v * k.v - (brake ? 5 : 0)) * dt
+    const left = (1 - k.u) * ZIP.len
+    // The brake block before the landing slows everyone down.
+    if (left < 22) k.v = Math.min(k.v, 1.6 + left * 0.55)
+    k.v = clamp(k.v, 1.5, 26)
+    k.u = Math.min(1, k.u + (k.v * dt) / ZIP.len)
+    zipPoint(k.u, zipPos)
+    jb.position.set(zipPos.x, zipPos.y - ZIP_HANG, zipPos.z)
+    J.yaw = ZIP_YAW
+    J.speed = k.v
+    if (k.u >= 1) {
+      endSki()
+      // Down the landing tower's ladder.
+      jb.position.set(ZIP.b[0] + 4.4, 1.2, ZIP.b[1])
+      jb.velocity.setZero()
+      toast('What a ride: ' + Math.round(ZIP.len) + ' m through the treetops.', 2.4)
+    }
+  }
+  // v20: the Amberveld rally time trial.
+  const rallyCourse = ctx.savanna?.rally
+  const rally = rallyCourse ? createRally(rallyCourse) : null
+  let rallyCar = null
+  function rallyTick(dt) {
+    if (!rally || mode !== 'play') return
+    if (rally.run && J.car !== rallyCar) {
+      rally.cancel()
+      return toast('You left the car. Rally abandoned.', 2.4)
+    }
+    const free = J.car && !missions.active && !J.down
+    const ev = rally.tick(dt, free ? J.car.body.position : null, J.car ? Math.abs(J.car.vf || 0) : 0)
+    if (ev === 'start') {
+      rallyCar = J.car
+      audio.sfx('check')
+      banner('Amberveld Rally', 'Clock is running. Follow the blue checkpoints round the island.' + (save.rallyBest ? ' Best ' + fmtTime(save.rallyBest) : ''), 2.6, '')
+    } else if (ev === 'check') audio.sfx('check')
+    else if (ev === 'lost') toast('Off the course. Rally abandoned.', 2.4)
+    else if (ev === 'finish') {
+      const t = rally.run.t,
+        best = save.rallyBest || 0
+      rally.clear()
+      rallyCar = null
+      audio.sfx('check')
+      let pay = 0
+      if (!best) pay = 500
+      else if (t < best) pay = 250
+      if (!best || t < best) save.rallyBest = t
+      if (pay) {
+        save.cash += pay
+        save.stats.earned = (save.stats.earned || 0) + pay
+      }
+      persist()
+      banner(!best ? 'Rally complete' : t < best ? 'New rally record' : 'Rally complete', fmtTime(t) + (best && t < best ? ' (was ' + fmtTime(best) + ')' : best ? ' · best ' + fmtTime(best) : '') + (pay ? ' · ' + Save.money(pay) : ''), 3.2, '')
+    }
+  }
+  function rallyPrompt() {
+    if (!rally) return ''
+    const r = rally.run
+    if (r) return 'Rally ' + fmtTime(r.t) + ' · checkpoint ' + Math.min(r.cp + 1, rallyCourse.cps.length) + ' of ' + rallyCourse.cps.length
+    const p = J.car?.body.position
+    if (p && Math.hypot(p.x - rallyCourse.start.x, p.z - rallyCourse.start.z) < 40) return 'Drive through the arch to start the Amberveld rally' + (save.rallyBest ? ' · best ' + fmtTime(save.rallyBest) : '')
+    return ''
+  }
   function beginRun() {
     const st = RUN_START()
     J.ski = { phase: 'ski', t: 0, S: newSkier(st.x, st.z, st.yaw, snowGround), fall: 0, netT: 0 }
@@ -1890,6 +1980,7 @@ export function startGame(ctx) {
   function endSki() {
     const S = J.ski.S
     J.ski = null
+    if (zipTrolley) zipTrolley.visible = false
     slopes.ride.visible = false
     gear.skis.visible = false
     for (const p of gear.poles) p.visible = false
@@ -1914,15 +2005,18 @@ export function startGame(ctx) {
     audio.sfx('check')
   }
   function skiInteract() {
+    if (J.ski.phase === 'zip') return
     if (J.ski.phase === 'ski') toast('Ski down to ' + 'Pine Hollow to take the skis off, or press R to go back to the top.', 2.6)
   }
   function skiPrompt() {
     if (J.ski.phase === 'lift') return 'Riding the chairlift'
+    if (J.ski.phase === 'zip') return 'Ziplining · ' + Math.round(J.ski.v * 3.6) + ' km/h · hold S to brake'
     if (J.ski.fall > 0) return 'Wipeout!'
     return ''
   }
   function skiTick(dt) {
     const k = J.ski
+    if (k.phase === 'zip') return zipTick(dt)
     if (k.phase === 'lift') {
       k.t += dt
       const u = Math.min(1, k.t / LIFT.ride)
@@ -1968,6 +2062,16 @@ export function startGame(ctx) {
     hero.root.position.set(jb.position.x, jb.position.y, jb.position.z)
     hero.shadow.visible = k.phase === 'ski'
     hero.shadow.position.y = 0.04
+    if (k.phase === 'zip') {
+      hero.shadow.visible = false
+      // Lean back a little with speed and swing on the straps.
+      hero.root.rotation.set(-Math.min(0.25, k.v * 0.012) + Math.sin(k.t * 1.7) * 0.04, ZIP_YAW, 0)
+      zipPoint(k.u, zipPos)
+      zipTrolley.position.set(zipPos.x, zipPos.y, zipPos.z)
+      zipTrolley.rotation.set(0, ZIP_YAW + PI / 2, 0)
+      pose(hero, 'zip', dt, { speed: Math.min(1, k.v / 15) })
+      return
+    }
     if (k.phase === 'lift') {
       hero.root.rotation.set(0, slopes.yaw, 0)
       slopes.cablePoint(Math.min(1, k.t / LIFT.ride), 1, liftPos)
@@ -2029,6 +2133,7 @@ export function startGame(ctx) {
     const sign = nearSign()
     if (sign) return buyBusiness(sign)
     if (!J.car && !nearestCar() && nearLift()) return startLift()
+    if (!J.car && !nearestCar() && nearZip()) return startZip()
     toggleCar()
   }
   function propertyPrompt() {
@@ -2070,6 +2175,14 @@ export function startGame(ctx) {
         list.push({ ...view.next, r: 4.5, h: 5, color: 0x2a7f99 })
         blips.push({ ...view.next, color: '#5fe3ff', kind: 'next', edge: false })
       }
+    }
+    if (rally?.run) {
+      const c = rallyCourse.cps[rally.run.cp]
+      list.push({ x: c.x, z: c.z, r: 6, h: 9, color: c.finish ? 0xffb347 : 0x5fe3ff })
+      blips.push({ x: c.x, z: c.z, color: '#5fe3ff', kind: 'target', edge: true })
+    } else if (rally) {
+      blips.push({ x: rallyCourse.start.x, z: rallyCourse.start.z, label: '⚑', color: '#ffb347', edge: false })
+      if (J.car) list.push({ x: rallyCourse.start.x, z: rallyCourse.start.z, r: 5.5, h: 6, color: 0xffb347 })
     }
     for (const t of TURFS) blips.push({ x: t.x, z: t.z, r: t.r, kind: 'zone', color: ownsTurf(save, t.id) ? '#4fd17a' : '#e0475b', edge: false })
     if (view?.enemies)
@@ -3045,6 +3158,7 @@ export function startGame(ctx) {
     boats.update(paused ? 0 : dt, J.boat, J.car ? J.car.body.position : jb.position)
     ctx.sea?.update(cam, paused ? 0 : dt, boats.list)
     ctx.savanna?.update(cam)
+    ctx.savanna?.lighthouse?.update(dt, env.state.lights)
     ctx.wildlife?.update(paused ? 0 : dt, cam, J.car ? J.car.body.position : jb.position)
     if (J.ski) skiPose(dt)
     else if (J.boat) boatPose(dt)
@@ -3289,7 +3403,7 @@ export function startGame(ctx) {
       if (J.car) {
         const up = new C.Vec3()
         J.car.body.quaternion.vmult(new C.Vec3(0, 1, 0), up)
-        prompt = up.y < 0.4 ? 'Upside down. Press R to flip the car' : J.car.hp <= 0 ? 'The car is on fire! Press E to get out' : ''
+        prompt = up.y < 0.4 ? 'Upside down. Press R to flip the car' : J.car.hp <= 0 ? 'The car is on fire! Press E to get out' : rallyPrompt()
       } else if (J.ski) prompt = skiPrompt()
       else if (J.boat) prompt = Math.hypot(J.boat.x - J.boat.dock.x, J.boat.z - J.boat.dock.z) < 9 ? 'E to get off at the dock' : ''
       else if (J.inWater && boats.near(jb.position.x, jb.position.z)) prompt = 'E to climb into the boat'
@@ -3299,6 +3413,7 @@ export function startGame(ctx) {
         const c = !prompt && !inside && nearestCar()
         if (c) prompt = c.bike ? 'E to ride the ' + BIKES[c.bike].name + (c.garage ? ' (yours)' : '') : c.state === null ? 'E to take this car' : c.garage ? 'E to take your car' : 'E to drive'
         if (!prompt && nearLift()) prompt = 'E to ride the chairlift up ' + PEAK
+        if (!prompt && nearZip()) prompt = 'E to ride the zipline across Northwood'
         if (!prompt && !inside) {
           const b = boats.near(jb.position.x, jb.position.z)
           if (b) prompt = 'E to take the ' + BOATS[b.kind].name
@@ -3662,6 +3777,7 @@ export function startGame(ctx) {
       return lookouts
     },
     startLift,
+    startZip,
     beginRun,
     get ski() {
       return J.ski

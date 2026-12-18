@@ -101,6 +101,89 @@ export function graphLines() {
   return ROAD_LINES.map((l) => l.filter((_, i) => i % 5 === 0 || i === l.length - 1))
 }
 
+// ---------- v20: the zipline, from a tall tower in the west woods down to the south-east ----------
+// a, b: tower centres; ya, yb: cable height above the floor at each end; sag at the middle.
+export const ZIP = { a: [-170, -470], b: [146, -606], ya: 31.5, yb: 9.5, sag: 4, deck: 2.6 }
+ZIP.len = hypot(ZIP.b[0] - ZIP.a[0], ZIP.b[1] - ZIP.a[1])
+// The cable at u (0 at the top tower, 1 at the landing).
+export function zipPoint(u, out = {}) {
+  out.x = ZIP.a[0] + (ZIP.b[0] - ZIP.a[0]) * u
+  out.z = ZIP.a[1] + (ZIP.b[1] - ZIP.a[1]) * u
+  out.y = NW.floor + ZIP.ya + (ZIP.yb - ZIP.ya) * u - 4 * ZIP.sag * u * (1 - u)
+  return out
+}
+// Slope of the cable (dy per metre along it) at u.
+export const zipSlope = (u) => ((ZIP.yb - ZIP.ya) - 4 * ZIP.sag * (1 - 2 * u)) / ZIP.len
+// Facing down the line, in the hero's convention (atan2(dx, dz)).
+export const ZIP_YAW = atan2(ZIP.b[0] - ZIP.a[0], ZIP.b[1] - ZIP.a[1])
+// Where you climb on, at the foot of the top tower on the valley side.
+export const ZIP_BOARD = { x: ZIP.a[0] + 4.2, z: ZIP.a[1] }
+function zipDist(x, z) {
+  const [ax, az] = ZIP.a,
+    dx = ZIP.b[0] - ax,
+    dz = ZIP.b[1] - az
+  const t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (ZIP.len * ZIP.len)))
+  return hypot(x - ax - dx * t, z - az - dz * t)
+}
+function zipTowers(B, solids) {
+  const wood = 0x6b4a32,
+    dark = 0x3e2c20,
+    plank = 0x8a6a48
+  for (const [[x, z], h] of [
+    [ZIP.a, ZIP.ya - ZIP.deck],
+    [ZIP.b, ZIP.yb - ZIP.deck],
+  ]) {
+    const y0 = NW.floor,
+      top = y0 + h
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(x + sx * 2, y0 + h / 2, z + sz * 2, 0.4, h, 0.4, wood)
+    // Cross braces every 4 m (flat bars round the four sides).
+    for (let y = y0 + 3; y < top - 1; y += 4) {
+      for (const s of [-1, 1]) {
+        B(x, y, z + s * 2, 4.2, 0.18, 0.14, dark)
+        B(x + s * 2, y, z, 0.14, 0.18, 4.2, dark)
+      }
+    }
+    B(x, top, z, 5.6, 0.3, 5.6, plank)
+    for (const s of [-1, 1]) {
+      B(x, top + 0.6, z + s * 2.7, 5.6, 0.1, 0.1, dark)
+      B(x + s * 2.7, top + 0.6, z, 0.1, 0.1, 5.6, dark)
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(x + sx * 2.7, top + 0.35, z + sz * 2.7, 0.12, 0.7, 0.12, dark)
+    // The anchor frame the cable hangs from, and a ladder on the valley side.
+    B(x, top + ZIP.deck / 2 + 0.3, z, 0.25, ZIP.deck + 0.6, 0.25, dark)
+    for (const s of [-1, 1]) B(x + 2.2 + 0.06, y0 + h / 2, z + s * 0.35, 0.08, h, 0.08, dark)
+    for (let y = y0 + 0.4; y < top; y += 0.45) B(x + 2.26, y, z, 0.06, 0.05, 0.7, dark)
+    solids.push([new T.Vector3(x, h / 2, z), 2.2, h / 2, 2.2, 0])
+  }
+}
+function zipCable(scene) {
+  const pts = []
+  const o = {}
+  for (let i = 0; i <= 60; i++) {
+    zipPoint(i / 60, o)
+    pts.push(new T.Vector3(o.x, o.y, o.z))
+  }
+  const cable = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 120, 0.035, 4), new T.MeshLambertMaterial({ color: 0x2a2c2e }))
+  cable.matrixAutoUpdate = false
+  scene.add(cable)
+  // The trolley Nico hangs from: a pulley block and two straps.
+  const trolley = new T.Group()
+  const metal = new T.MeshLambertMaterial({ color: 0xc23b2a })
+  const strap = new T.MeshLambertMaterial({ color: 0x1d1f22 })
+  const block = new T.Mesh(new T.BoxGeometry(0.42, 0.2, 0.16), metal)
+  block.position.y = -0.08
+  trolley.add(block)
+  for (const s of [-1, 1]) {
+    const st = new T.Mesh(new T.BoxGeometry(0.04, 0.55, 0.04), strap)
+    st.position.set(s * 0.1, -0.45, 0)
+    st.rotation.z = s * 0.12
+    trolley.add(st)
+  }
+  trolley.visible = false
+  scene.add(trolley)
+  return trolley
+}
+
 // ---------- Physics: the valley floor, the bridge deck, and walls round it all ----------
 export function northwoodPhysics({ fixed, M, G }) {
   const top = 0.17
@@ -262,6 +345,8 @@ export function buildNorthwood({ scene, face, road, plain, B, solids, ground }) 
   for (let z = BRIDGE.z1 + 6; z < BRIDGE.z0 - 3; z += 10)
     for (const s of [-1, 1]) B(BRIDGE.x + s * 3.2, -3.5, z, 1.4, 6, 1.4, 0x7d7a72)
 
+  zipTowers(B, solids)
+  const trolley = zipCable(scene)
   // Trees: a jittered grid over the valley floor and up the surrounding slopes.
   const M = materials()
   const cells = new Map()
@@ -336,6 +421,9 @@ export function buildNorthwood({ scene, face, road, plain, B, solids, ground }) 
           continue
         }
         if (abs(x - BRIDGE.x) < 14 && z > NW.z1 - 24) continue
+        // The zipline's corridor and the clearings round its towers.
+        if (zipDist(x, z) < 6 + hash(i, 20) * 3) continue
+        if (hypot(x - ZIP.a[0], z - ZIP.a[1]) < 10 || hypot(x - ZIP.b[0], z - ZIP.b[1]) < 9) continue
         if (clearing(x, z) > 0.95 && hash(i, 7) < 0.8) {
           if (hash(i, 8) < 0.3) place('bush', i, x, z)
           continue
@@ -373,5 +461,5 @@ export function buildNorthwood({ scene, face, road, plain, B, solids, ground }) 
       else if (!off && !mesh.parent) scene.add(mesh)
     }
   }
-  return { cells: out, counts, tris, materials: M, setDetail }
+  return { cells: out, counts, tris, materials: M, setDetail, trolley }
 }
