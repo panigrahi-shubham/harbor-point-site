@@ -1,6 +1,13 @@
-# Harbor Point v18.0 · Amberveld, the savanna island
+# Harbor Point v19.0 · Northwood
 
-Open **Harbor-Point-v18.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+Open **Harbor-Point-v19.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+
+## v19: Northwood, clouds, and a real walk
+
+- **Northwood.** A new forest valley across the channel north of the docks. A bridge carries a road from the north end of 18th Street over the water; the road loops round the valley through firs, tall firs, oaks, beeches, autumn maples, bushes and boulders, with wooded slopes rising all round. The trees were made in Blender (`assets/northwood/build_northwood.py`, game-ready versions of the realistic Blender forest) with painted bark, leaf and needle textures: 410 to 680 triangles a tree, alpha-tested leaf cards lit with bent normals so crowns shade softly. They are merged per world cell, stream like the rest of the world, and the Phone preset shows half. Police can chase you round the loop (road graph), the minimap and world map show it, and trunks are solid.
+- **Clouds.** Heaped cumulus clouds (`clouds.js`) over the old cloud layer: soft round puffs lit by the sun, darker underneath, silver at the edges against the sun, fading into the haze. A few on clear days, a full sky when cloudy, grey in rain, dim at night. They drift with the wind.
+- **Walking like a person.** Real cadence: about two steps a second walking and three and a half sprinting, with longer strides from a wider leg swing instead of faster leg-pumping, arms that hang and swing gently when walking and pump when running, a lean forward as you speed up or sprint, and a lean into turns. Footstep sounds follow the same steps. Nico walks at 2.1 m/s and **sprints at 9.2 m/s** with Shift (was 6.4), taking a moment to wind up.
+- Phone preset in the headless test (844 x 390, software rendering): town 162 ms (v18 170), Northwood road 149 ms, Northwood from above 169 ms.
 
 ## v18: Amberveld, the savanna island
 

@@ -261,6 +261,7 @@ function puppet(h) {
   const f = h.fig,
     info = f.info
   resetBase(f)
+  unlean(f)
   qT.setFromEuler(h.torso.rotation)
   drive(f, 'Spine', qT)
   drive(f, 'Head', _q.copy(qT).multiply(_q2.setFromEuler(h.head.rotation)))
@@ -289,9 +290,58 @@ function playClip(f, name, t, weight = 1) {
 }
 const WALK = 1.45, // m/s the walk clip matches at normal speed
   RUN = 4.2
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
+const smooth = (a, b, v) => {
+  const t = clamp((v - a) / (b - a), 0, 1)
+  return t * t * (3 - 2 * t)
+}
+const qI = new T.Quaternion()
+// v19: swing a bone k times as far from its base pose as the clip has it (k > 1 lengthens a
+// stride, k < 1 keeps arms closer to the body).
+function swing(f, bn, k) {
+  const b = f.bones.get(bn)
+  if (!b || Math.abs(k - 1) < 0.01) return
+  const base = f.info.base.get(bn).q
+  _q.copy(base).invert().multiply(b.quaternion)
+  _q2.copy(qI).slerp(_q, k)
+  b.quaternion.copy(base).multiply(_q2)
+}
+// Lean the whole figure about its feet: forward when speeding up or sprinting, into turns.
+function lean(h, f, dt, sp) {
+  const yaw = h.root.rotation.y
+  if (f.lastYaw === undefined) f.lastYaw = yaw
+  let d = yaw - f.lastYaw
+  d = Math.atan2(Math.sin(d), Math.cos(d))
+  f.lastYaw = yaw
+  const k = 1 - Math.exp(-dt * 7)
+  const rate = dt > 0 ? d / dt : 0
+  f.yawRate = (f.yawRate || 0) + (clamp(rate, -6, 6) - (f.yawRate || 0)) * k
+  const acc = dt > 0 ? (sp - (f.lastSp ?? sp)) / dt : 0
+  f.lastSp = sp
+  f.acc = (f.acc || 0) + (clamp(acc, -14, 14) - (f.acc || 0)) * k
+  const fwd = clamp(0.025 * smooth(2.4, 4.5, sp) + 0.028 * Math.max(0, sp - 4.5) + f.acc * 0.01, -0.1, 0.3)
+  const bank = clamp(-f.yawRate * sp * 0.016, -0.28, 0.28)
+  f.root.rotation.x += (fwd - f.root.rotation.x) * k
+  f.root.rotation.z += (bank - f.root.rotation.z) * k
+}
+function unlean(f) {
+  f.root.rotation.x = f.root.rotation.z = 0
+  f.lastSp = undefined
+  f.lastYaw = undefined
+}
+// v19: real cadence. People take longer strides as they go faster and only a little quicker
+// steps: a walk is about two steps a second, a sprint about three and a half. Stride cycles
+// per second (two steps each); sound.js times footsteps from it too.
+export function cadence(sp) {
+  const run = smooth(2.75, 3.9, sp)
+  const walkCad = 0.55 + 0.22 * sp,
+    runCad = Math.min(1.78, 1.24 + 0.062 * sp)
+  return { run, walkCad, runCad, cycles: walkCad + (runCad - walkCad) * run }
+}
 function loco(h, dt) {
   const f = h.fig,
     sp = h.loco.speed
+  lean(h, f, dt, sp)
   if (sp < 0.15) {
     f.kt += dt
     playClip(f, 'idle', f.kt % clip('idle').duration)
@@ -299,18 +349,28 @@ function loco(h, dt) {
   }
   const w = clip('walk'),
     r = clip('run')
-  const run = Math.min(1, Math.max(0, (sp - 2.4) / 1.4))
-  // Cycles per second: each clip's stride matched to its speed, blended between the two.
-  const cycles = (1 - run) * (Math.max(0.5, sp) / WALK / w.duration) + run * (sp / RUN / r.duration)
+  const { run, walkCad, runCad, cycles } = cadence(sp)
   f.kt += dt * cycles
   const phase = f.kt % 1 // shared phase so walk and run blend in step
   if (run < 1) playClip(f, 'walk', phase * w.duration)
   if (run > 0) playClip(f, 'run', phase * r.duration, run)
+  // Stride length the clips can't give by speed alone comes from a wider leg swing.
+  const walkAmp = clamp(sp / walkCad / (WALK * w.duration), 0.75, 1.4),
+    runAmp = clamp(sp / runCad / (RUN * r.duration), 0.85, 1.55)
+  const amp = walkAmp + (runAmp - walkAmp) * run
+  const info = f.info
+  for (const bn of info.legs) swing(f, bn, amp)
+  for (const bn of ['LeftLeg', 'RightLeg']) swing(f, bn, Math.pow(amp, 0.6))
+  // Arms hang and swing gently when walking; they pump harder the faster you run.
+  const arm = 0.72 + (Math.min(1.3, amp) - 0.72) * run
+  for (const bn of info.arms) swing(f, bn, arm)
+  for (const bn of ['LeftForeArm', 'RightForeArm']) swing(f, bn, 0.85 + 0.15 * run)
 }
 function act(h) {
   const f = h.fig,
     c = clip(h.act.name)
   resetBase(f)
+  unlean(f)
   playClip(f, h.act.name, Math.min(0.999, Math.max(0, h.act.k)) * c.duration)
 }
 

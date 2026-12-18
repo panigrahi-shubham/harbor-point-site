@@ -3,6 +3,7 @@ import { buildScenery, plantPines } from './scenery.js'
 import { buildVillage } from './village.js'
 import { buildRiver, riverPines } from './river.js'
 import { buildForest } from './forest.js'
+import { buildNorthwood } from './northwood.js'
 import { createSeaWater } from './seawater.js'
 import { landscape, terrainTiles, tileGeometry, FOG as TERRAIN_FOG } from './highlands.js'
 import { buildSavanna, bakeIsleDepth, kopjes, ISLE, CAUSEWAY } from './savanna.js'
@@ -1280,6 +1281,9 @@ const water = sea.mesh,
   waterUniform = sea.time
 const woods = buildForest({ scene, ground: (x, z) => landscape(x, z, true), houses: scenery.houses })
 for (const pair of woods.cells) streamCells.push(pair)
+// v19: Northwood, the forest valley over the bridge north of the docks (trees made in Blender).
+const northwood = buildNorthwood({ scene, face, road, plain, B, solids, ground: (x, z) => landscape(x, z, false) })
+for (const pair of northwood.cells) streamCells.push(pair)
 forest()
 finish()
 // v18: Amberveld, the savanna island past Pine Hollow, its animals, and a pickup by the gate.
@@ -1315,6 +1319,7 @@ const wheelMats = [
 startGame({
   streamCells,
   woods,
+  northwood,
   savanna,
   wildlife,
   terrainTiles,

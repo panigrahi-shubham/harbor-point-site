@@ -4,6 +4,7 @@ import { MAIN, MAIN_Z, CROSS, LANE, NAME, basinE } from './hollow.js'
 import { along, LENGTH, LIFT, NAME as PEAK } from './snowpeak.js'
 import * as T from 'three'
 import { ringPoint, POND, kopjes, layout, CAUSEWAY } from './savanna.js'
+import { NW, ROAD_LINES, BRIDGE } from './northwood.js'
 import { SAMPLES as RIVER, lakePoint, trailLine, CAMP } from './river.js'
 // The whole world's ground, water and roads, in world metres (the caller sets the transform).
 export function drawWorld(k, shore, streets, rows) {
@@ -19,6 +20,25 @@ export function drawWorld(k, shore, streets, rows) {
   land(5, '#293b43')
   k.fillStyle = '#254333'
   k.fillRect(-1150, -430, 899, 630)
+  // v19: Northwood, its wooded slopes, the bridge and the loop road.
+  k.fillStyle = '#2b4a35'
+  k.fillRect(NW.x0 - 60, NW.z0 - 70, NW.x1 - NW.x0 + 120, NW.z1 - NW.z0 + 70)
+  k.fillStyle = '#21402c'
+  k.fillRect(NW.x0, NW.z0, NW.x1 - NW.x0, NW.z1 - NW.z0)
+  k.strokeStyle = '#81989d'
+  k.lineWidth = 6
+  k.lineCap = k.lineJoin = 'round'
+  for (const line of ROAD_LINES) {
+    k.beginPath()
+    line.forEach(([x, z], i) => (i ? k.lineTo(x, z) : k.moveTo(x, z)))
+    k.stroke()
+  }
+  k.strokeStyle = '#c9c4b6'
+  k.lineWidth = 9
+  k.beginPath()
+  k.moveTo(BRIDGE.x, BRIDGE.z0)
+  k.lineTo(BRIDGE.x, BRIDGE.z1)
+  k.stroke()
   k.strokeStyle = '#ffffff10'
   k.lineWidth = 0.8
   for (let i = 0; i < 10; i++) {

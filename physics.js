@@ -8,6 +8,7 @@ export const SAND = -0.18
 import { BASIN, MAIN_Z } from './hollow.js'
 import { riverPhysics } from './river.js'
 import { savannaPhysics, ringWall, CAUSEWAY } from './savanna.js'
+import { northwoodPhysics, townNorthWall } from './northwood.js'
 
 export function createPhysics(ctx) {
   const { solids, trees, lampHeads, edge } = ctx
@@ -117,7 +118,9 @@ export function createPhysics(ctx) {
   // v18: Amberveld, the savanna island, and the causeway out to it.
   savannaPhysics({ fixed, M, G })
   fixed(244, 10, -235, 2, 20, 140)
-  fixed(-10, 10, -374, 260, 20, 2)
+  // v19: the north wall has a gap for the bridge to Northwood.
+  townNorthWall(fixed)
+  northwoodPhysics({ fixed, M, G })
 
   const synced = []
   function sync(body, obj, offset = null) {

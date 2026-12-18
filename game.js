@@ -440,6 +440,7 @@ export function startGame(ctx) {
       document.body.dataset.gfx = name
       ctx.sea?.setQuality(name)
       ctx.woods?.setDetail(name)
+      ctx.northwood?.setDetail(name)
       ctx.savanna?.setDetail(name)
       ctx.wildlife?.setDetail(name)
     },
@@ -2839,8 +2840,10 @@ export function startGame(ctx) {
       mz /= ml
     }
     const run = held('ShiftLeft', 'ShiftRight') || touch.run
-    const top = (J.inWater ? 1.7 : run ? 6.4 : 2.6) * streetlife.slow
-    const acc = J.grounded || J.inWater ? 16 : 3.5
+    // v19: a natural walk, and a real sprint on Shift (it takes a moment to wind up).
+    const top = (J.inWater ? 1.7 : run ? 9.2 : 2.1) * streetlife.slow
+    const speeding = run && Math.hypot(v.x, v.z) > 3
+    const acc = J.grounded || J.inWater ? (speeding ? 9 : 16) : 3.5
     v.x += clamp(mx * top - v.x, -acc * dt, acc * dt)
     v.z += clamp(mz * top - v.z, -acc * dt, acc * dt)
     if (ml > 0.1) J.yaw = Math.atan2(mx, mz)
@@ -3591,6 +3594,7 @@ export function startGame(ctx) {
     quickDrive,
     scenery: ctx.scenery,
     woods: ctx.woods,
+    northwood: ctx.northwood,
     savanna: ctx.savanna,
     wildlife: ctx.wildlife,
     sea: ctx.sea,
