@@ -2385,7 +2385,7 @@ export function startGame(ctx) {
       if (k === '?' || k === '/') $('#help').classList.toggle('open')
     } else {
       if (e.repeat) return
-      if ('1234'.includes(k)) go(+k - 1)
+      if ('123456789'.includes(k)) go(+k - 1)
       if (k === 't') $('#tour').click()
       if (e.code === 'Space') {
         e.preventDefault()
@@ -2443,6 +2443,7 @@ export function startGame(ctx) {
     if (mode === 'play') setMode('explore')
     tour(false)
     active(i)
+    tabs[i]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const [a, b] = views[i].map((q) => new T.Vector3(...q))
     if (immediate) {
       cam.position.copy(a)
@@ -2451,6 +2452,21 @@ export function startGame(ctx) {
     } else flight = { from: cam.position.clone(), target: controls.target.clone(), a, b, t: performance.now() }
   }
   tabs.forEach((el, i) => (el.onclick = () => go(i)))
+  // The place strip scrolls with the mouse wheel too, and keeps the chosen place in sight.
+  $('#views').addEventListener('wheel', (e) => {
+    const el = $('#views')
+    if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
+    e.preventDefault()
+    el.scrollLeft += e.deltaY
+  }, { passive: false })
+  const viewEdges = () => {
+    const el = $('#views')
+    el.classList.toggle('more-l', el.scrollLeft > 2)
+    el.classList.toggle('more-r', el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
+  }
+  $('#views').addEventListener('scroll', viewEdges, { passive: true })
+  addEventListener('resize', viewEdges)
+  setTimeout(viewEdges, 0)
   controls.addEventListener('start', () => {
     flight = null
     lastTouch = clock
