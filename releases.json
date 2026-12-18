@@ -3,6 +3,28 @@
   "file": "play/index.html",
   "releases": [
     {
+      "version": "20",
+      "date": "2026-12-18",
+      "title": "Lighthouse, zipline and rally",
+      "notes": [
+        "A lighthouse on Amberveld's shore whose beams sweep the sea at night.",
+        "A 340 m zipline over Northwood: press E at the tall tower, hold S to brake.",
+        "The Amberveld rally: drive through the arch, hit 10 checkpoints, beat your best time for cash.",
+        "The world map now hides places you haven't found, and Amberveld and Northwood stay under fog until you visit.",
+        "The camera bar has every major place: Docklands, Beach, Northwood, Otter Lake, Pine Hollow, Snowcap, Amberveld and the lighthouse."
+      ]
+    },
+    {
+      "version": "19",
+      "date": "2026-12-18",
+      "title": "Northwood, clouds and a real walk",
+      "notes": [
+        "A forest valley over a new bridge north of the docks, with a loop road through firs, oaks, beeches and autumn maples made in Blender.",
+        "Heaped cumulus clouds that drift with the wind and light up at sunset.",
+        "Nico walks with a natural stride and sprints much faster (9.2 m/s, hold Shift)."
+      ]
+    },
+    {
       "version": "18",
       "date": "2026-12-16",
       "title": "Amberveld, the savanna island",
