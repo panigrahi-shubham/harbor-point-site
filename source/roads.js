@@ -2,6 +2,7 @@
 // Nodes are road centre points; edges follow the road between them. Pure data, no rendering.
 import { gate, bend, length as passLength } from './highlands.js'
 import { MAIN, MAIN_Z, CROSS, LANE } from './hollow.js'
+import { graphLines } from './northwood.js'
 
 export const STREETS = [-198, -148, -95, -42, 18, 73, 128, 184]
 export const ROWS = [-13, -55, -96, -137, -193, -246]
@@ -89,6 +90,14 @@ export function buildRoads() {
     if (c.z1 > MAIN_Z + 1) chain([mid, node(c.x, LANE.z, 'hollow'), node(c.x, c.z1 - 4, 'hollow')])
   }
   chain([node(LANE.x0, LANE.z, 'hollow'), node(LANE.x1, LANE.z, 'hollow')])
+  // v19: over the bridge from 18th Street and round the Northwood loop.
+  const [spur, loop] = graphLines()
+  const north18 = nodes.find((n) => n.tag === 'north' && n.x === 18)
+  const spurNodes = spur.map(([x, z]) => node(x, z, 'northwood'))
+  chain([north18, ...spurNodes])
+  const loopNodes = loop.slice(0, -1).map(([x, z]) => node(x, z, 'northwood'))
+  chain([...loopNodes, loopNodes[0]])
+  link(spurNodes[spurNodes.length - 1], loopNodes[0])
 
   function nearest(x, z, filter = null) {
     let best = null,

@@ -4,6 +4,7 @@ import { MAIN, MAIN_Z, CROSS, LANE, NAME, basinE } from './hollow.js'
 import { along, LENGTH, LIFT, NAME as PEAK } from './snowpeak.js'
 import * as T from 'three'
 import { ringPoint, POND, kopjes, layout, CAUSEWAY } from './savanna.js'
+import { NW, ROAD_LINES, BRIDGE } from './northwood.js'
 import { SAMPLES as RIVER, lakePoint, trailLine, CAMP } from './river.js'
 // The whole world's ground, water and roads, in world metres (the caller sets the transform).
 export function drawWorld(k, shore, streets, rows) {
@@ -18,7 +19,45 @@ export function drawWorld(k, shore, streets, rows) {
   land(36, '#b2a889')
   land(5, '#293b43')
   k.fillStyle = '#254333'
-  k.fillRect(-1150, -430, 899, 630)
+  k.beginPath()
+  k.moveTo(-1150, -430)
+  k.lineTo(-1015, -447)
+  k.lineTo(-865, -426)
+  k.lineTo(-720, -441)
+  k.lineTo(-560, -418)
+  k.lineTo(-410, -432)
+  k.lineTo(-251, -430)
+  k.lineTo(-260, -305)
+  k.lineTo(-247, -185)
+  k.lineTo(-261, -62)
+  k.lineTo(-245, 72)
+  k.lineTo(-263, 200)
+  k.lineTo(-455, 208)
+  k.lineTo(-635, 193)
+  k.lineTo(-815, 207)
+  k.lineTo(-1004, 187)
+  k.lineTo(-1155, 171)
+  k.closePath()
+  k.fill()
+  // v19: Northwood, its wooded slopes, the bridge and the loop road.
+  k.fillStyle = '#2b4a35'
+  k.fillRect(NW.x0 - 60, NW.z0 - 70, NW.x1 - NW.x0 + 120, NW.z1 - NW.z0 + 70)
+  k.fillStyle = '#21402c'
+  k.fillRect(NW.x0, NW.z0, NW.x1 - NW.x0, NW.z1 - NW.z0)
+  k.strokeStyle = '#81989d'
+  k.lineWidth = 6
+  k.lineCap = k.lineJoin = 'round'
+  for (const line of ROAD_LINES) {
+    k.beginPath()
+    line.forEach(([x, z], i) => (i ? k.lineTo(x, z) : k.moveTo(x, z)))
+    k.stroke()
+  }
+  k.strokeStyle = '#c9c4b6'
+  k.lineWidth = 9
+  k.beginPath()
+  k.moveTo(BRIDGE.x, BRIDGE.z0)
+  k.lineTo(BRIDGE.x, BRIDGE.z1)
+  k.stroke()
   k.strokeStyle = '#ffffff10'
   k.lineWidth = 0.8
   for (let i = 0; i < 10; i++) {
@@ -296,7 +335,11 @@ export function dashboard({ $, shore, streets, rows }) {
                       : '')
     }
     const district =
-      p.x < -879
+      p.x < -1310
+        ? 'Amberveld'
+        : p.z < -380 && p.x > -260 && p.x < 260
+          ? 'Northwood'
+          : p.x < -879
         ? p.z < -150 && basinE(p.x, p.z) > 0.98
           ? PEAK
           : NAME
@@ -315,7 +358,7 @@ export function dashboard({ $, shore, streets, rows }) {
                   : 'Harbor Heights'
     const name = inGame ? district : 'Harbor Point'
     if ($('#district').textContent !== name) $('#district').textContent = name
-    $('#sub').textContent = inGame ? (car ? (J.car.bike === 'cycle' ? 'Cycling' : J.car.bike ? 'Riding' : 'Driving') : J.boat ? 'Boating' : J.ski ? (J.ski.phase === 'lift' ? 'Chairlift' : 'Skiing') : J.inWater ? 'Swimming' : 'On foot') : 'Free roam'
+    $('#sub').textContent = inGame ? (car ? (J.car.bike === 'cycle' ? 'Cycling' : J.car.bike ? 'Riding' : 'Driving') : J.boat ? 'Boating' : J.ski ? (J.ski.phase === 'lift' ? 'Chairlift' : J.ski.phase === 'zip' ? 'Zipline' : 'Skiing') : J.inWater ? 'Swimming' : 'On foot') : 'Free roam'
     if (inGame && (t - last > 0.045 || paused)) {
       map(p, cam, cars, blips, t)
       last = t

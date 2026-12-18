@@ -1,6 +1,7 @@
 // Exploring the world: a fog-of-war map that clears where Nico has been, and places to find.
 // The map is a grid of 8 m cells kept as bits in the save (base64). Places pay a finder's fee.
 import { bend } from './highlands.js'
+import { isleE, CAUSEWAY } from './savanna.js'
 import { BASIN, basinE, PLACES as HOLLOW } from './hollow.js'
 import { LIFT, along, LENGTH as RUN } from './snowpeak.js'
 import { bridge, CAMP, JETTY, LAKE, lakeE, trailDist, SAMPLES } from './river.js'
@@ -167,3 +168,22 @@ export const LABELS = [
   ['Snowcap Peak', -1060, -330, 16],
 ]
 export { SAMPLES as RIVER_SAMPLES }
+
+// v20: the big map's outer lands. They lie outside the fog grid, so they stay hidden on the
+// atlas until Nico first sets foot in them (save.regions[id]).
+export const REGIONS = [
+  // Amberveld: the island and its shallows (and the west end of the causeway).
+  { id: 'amberveld', x0: -1840, x1: -1230, z0: -300, z1: 140, inside: (x, z) => isleE(x, z) < 1.32 || (x > -1340 && Math.abs(z - CAUSEWAY.z) < 30) },
+  { id: 'northwood', x0: -240, x1: 240, z0: -690, z1: -398 },
+]
+export const regionAt = (x, z) => REGIONS.find((r) => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1 && (!r.inside || r.inside(x, z))) || null
+// Is the map uncovered here? Inside the grid it is the fog; in an outer land it is whether that
+// land was visited; anywhere else (open sea) it follows the nearest grid cell.
+export function mapSeen(fog, regions, x, z) {
+  // An outer land's box: its own ground shows once visited, the water round it stays fogged.
+  const r = REGIONS.find((b) => x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1)
+  if (r) return !!regions?.[r.id] && (!r.inside || r.inside(x, z))
+  const i = Math.min(GRID.cols - 1, Math.max(0, Math.floor((x - GRID.x0) / GRID.cell)))
+  const j = Math.min(GRID.rows - 1, Math.max(0, Math.floor((z - GRID.z0) / GRID.cell)))
+  return !!fog.has(i, j)
+}

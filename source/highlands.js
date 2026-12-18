@@ -3,6 +3,7 @@ import * as T from 'three'
 import { terrainFog } from './graphics.js'
 import { basinMask } from './hollow.js'
 import { carve, setGround, pisteWeight, snowLine } from './snowpeak.js'
+import { nwMask, nwBank, nwShade, NW } from './northwood.js'
 import { shapeLand, wetness, clearOf, nearest as riverNear, TRAIL_T } from './river.js'
 const { sin, cos, abs, max, min, sqrt, PI } = Math
 export const start = -217,
@@ -93,7 +94,11 @@ export function rawLandscape(x, z, west) {
     const m = basinMask(x, z)
     if (m < 1) y = y * m
   }
-  return max(-10, west ? y : y * 0.54)
+  if (west) return max(-10, y)
+  // v19: the Northwood valley is cut flat out of the northern hills.
+  const v = nwBank(x, z, max(-10, y * 0.54)),
+    m = nwMask(x, z)
+  return m > 0 ? v + (NW.floor - v) * m : v
 }
 // The ski run on Snowcap Peak is carved into the natural slope (snowpeak.js).
 setGround((x, z) => rawLandscape(x, z, true))
@@ -161,6 +166,9 @@ function land(scene, x0, x1, z0, z1, spacing, west) {
     grass = new T.Color(0x97b855),
     pine = new T.Color(0x38683a),
     gravel = new T.Color(0x857c6a),
+    moss = new T.Color(0x3f5a26),
+    litter = new T.Color(0x5b4a32),
+    floorC = new T.Color(),
     c = new T.Color()
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),
@@ -182,6 +190,10 @@ function land(scene, x0, x1, z0, z1, spacing, west) {
       // River banks and the lake shore are grey-brown gravel.
       const wet = wetness(x, z)
       if (wet > 0) c.lerp(gravel, wet * 0.85)
+    } else {
+      // v19: Northwood's forest floor, moss and leaf litter.
+      const f = nwShade(x, z)
+      if (f > 0 && h > -0.5) c.lerp(floorC.copy(moss).lerp(litter, sat(v * 1.3 - 0.2)), f * 0.8 * (0.6 + 0.4 * up))
     }
     tint.push(c.r, c.g, c.b)
   }

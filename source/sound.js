@@ -1,4 +1,5 @@
 // All sound is generated locally with Web Audio. Browser audio starts on the first gesture.
+import { cadence } from './figures.js'
 
 // Gearbox model shared with the tests. Speed in m/s, gas -1..1, gear from the previous frame.
 export const GEAR_TOP = [9, 16, 24, 32, 40, 48]
@@ -370,7 +371,7 @@ export function soundscape($) {
     if (play && !J.car && J.speed > 0.32 && (J.grounded || J.inWater)) {
       steps -= dt
       if (steps <= 0) {
-        steps = J.inWater ? 0.51 : Math.min(0.52, 1.18 / J.speed)
+        steps = J.inWater ? 0.51 : Math.min(0.6, 0.5 / cadence(J.speed).cycles)
         burst(J.inWater ? 1350 : 370 + Math.random() * 60, J.inWater ? 0.48 : 0.16, 0.25)
         if (!J.inWater) tone(109, 42, 0.107, 0.14)
         if (wet > 0.5 && !J.inWater) burst(2600, 0.1, 0.09, 0.02, 1.4)

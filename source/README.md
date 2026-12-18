@@ -1,6 +1,23 @@
-# Harbor Point v18.0 · Amberveld, the savanna island
+# Harbor Point v20.0 · Lighthouse, zipline and rally
 
-Open **Harbor-Point-v18.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+Open **Harbor-Point-v20.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+
+## v20: lighthouse, zipline, rally and a fogged atlas
+
+- **Amberveld lighthouse** (`lighthouse.js`). A red-and-white tower on the island's south-east shore with a gallery, a glazed lantern room, a red dome and a keeper's cottage. At dusk, at night and in storms or fog the lamp glows and two beams sweep slowly round over the sea; you can see it from across the strait.
+- **Northwood zipline** (`northwood.js`, `game.js`). A 32 m timber tower in the west of the valley and a 340 m cable over the treetops and the loop road to a landing tower in the south-east. Walk to the foot of the west tower and press **E**. Gravity pulls you down the sagging cable (up to about 90 km/h), hold **S** to brake, and the brake block slows you before the landing. Trees are cleared along the line.
+- **Amberveld rally** (`rally.js`). A one-lap time trial round the island's dirt loop. Drive any car or bike through the chequered arch just north of where the causeway track meets the loop and the clock starts; pass 10 checkpoints in order (blue rings, also on the minimap) and come back through the arch. First finish pays $500 and every new record $250. Getting out or leaving the track ends the run. The best time is saved.
+- **Atlas fixes** for the uploaded world map: places you have not found yet show as "Not found yet" instead of their names, and Amberveld and Northwood stay under fog until you first go there (the island appears with its shallows, the sea round it stays dark). The fog now fades softly at its edges, and the open sea beyond the explored coast follows the nearest explored ground. The atlas marks the lighthouse, zipline and rally start once uncovered. The HUD now names Amberveld and Northwood.
+- **Every major place in the view bar.** Besides Coast, Old town, Pier and Highlands there are now Docklands, Beach, Northwood, Otter Lake, Pine Hollow, Snowcap, Amberveld and Lighthouse. The bar scrolls sideways (drag, swipe or mouse wheel) when it doesn't fit, with a soft fade on the side that has more; keys 1 to 9 jump to the first nine.
+- Saves gain `regions` and `rallyBest`; older saves load as before.
+- Phone preset in the headless test (844 x 390, software rendering): town 133 ms, Northwood by the zipline tower 180 ms, Amberveld lighthouse at night 136 ms.
+
+## v19: Northwood, clouds, and a real walk
+
+- **Northwood.** A new forest valley across the channel north of the docks. A bridge carries a road from the north end of 18th Street over the water; the road loops round the valley through firs, tall firs, oaks, beeches, autumn maples, bushes and boulders, with wooded slopes rising all round. The trees were made in Blender (`assets/northwood/build_northwood.py`, game-ready versions of the realistic Blender forest) with painted bark, leaf and needle textures: 410 to 680 triangles a tree, alpha-tested leaf cards lit with bent normals so crowns shade softly. They are merged per world cell, stream like the rest of the world, and the Phone preset shows half. Police can chase you round the loop (road graph), the minimap and world map show it, and trunks are solid.
+- **Clouds.** Heaped cumulus clouds (`clouds.js`) over the old cloud layer: soft round puffs lit by the sun, darker underneath, silver at the edges against the sun, fading into the haze. A few on clear days, a full sky when cloudy, grey in rain, dim at night. They drift with the wind.
+- **Walking like a person.** Real cadence: about two steps a second walking and three and a half sprinting, with longer strides from a wider leg swing instead of faster leg-pumping, arms that hang and swing gently when walking and pump when running, a lean forward as you speed up or sprint, and a lean into turns. Footstep sounds follow the same steps. Nico walks at 2.1 m/s and **sprints at 9.2 m/s** with Shift (was 6.4), taking a moment to wind up.
+- Phone preset in the headless test (844 x 390, software rendering): town 162 ms (v18 170), Northwood road 149 ms, Northwood from above 169 ms.
 
 ## v18: Amberveld, the savanna island
 

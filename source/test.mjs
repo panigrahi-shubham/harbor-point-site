@@ -1003,3 +1003,60 @@ console.log('Living water and the forest passed.')
   assert.ok(hi - lo < 0.15, 'the waterhole is still ' + (hi - lo))
 }
 console.log('Amberveld passed.')
+
+// ---------- v20: atlas regions, the rally, the zipline and the lighthouse ----------
+{
+  const { regionAt, mapSeen, createFog: mkFog } = await import('./explore.js')
+  const { rallyCourse, createRally, fmtTime } = await import('./rally.js')
+  const { layout: savLayout, isleE: sIsleE } = await import('./savanna.js')
+  const { ZIP, zipPoint, zipSlope, roadDist: nwRoad, NW: nw } = await import('./northwood.js')
+  const Sv = await import('./save.js')
+  // Outer lands are hidden until visited; the sea next to explored ground follows the grid.
+  const fogA = mkFog('')
+  assert.equal(regionAt(-1560, -90).id, 'amberveld')
+  assert.equal(regionAt(0, -560).id, 'northwood')
+  assert.equal(regionAt(0, 0), null)
+  assert.equal(mapSeen(fogA, {}, -1560, -90), false)
+  assert.equal(mapSeen(fogA, { amberveld: 1 }, -1560, -90), true)
+  fogA.reveal(300, 150)
+  assert.equal(mapSeen(fogA, {}, 340, 200), true, 'sea beyond explored grid edge shows')
+  // Saves keep the new fields, and old saves load without them.
+  const mem = new Map()
+  const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) }
+  st.setItem(Sv.SAVE_KEY, JSON.stringify({ cash: 10 }))
+  const old = Sv.load(st)
+  assert.deepEqual(old.regions, {})
+  assert.equal(old.rallyBest, 0)
+  // The rally: start through the arch, checkpoints in order, finish back at the arch.
+  const L = savLayout()
+  const course = rallyCourse(L)
+  assert.equal(course.cps.length, 10)
+  assert.ok(course.cps.every((c) => sIsleE(c.x, c.z) < 0.95), 'checkpoints on the island')
+  const r = createRally(course)
+  assert.equal(r.tick(0.1, { x: course.start.x, z: course.start.z }, 1), null, 'too slow to start')
+  assert.equal(r.tick(0.1, { x: course.start.x, z: course.start.z }, 10), 'start')
+  let ev = null
+  for (const c of course.cps) {
+    assert.equal(r.tick(0.1, { x: (c.x + course.start.x) / 2 + (c.x - course.start.x) / 2, z: c.z }, 10), c.finish ? 'finish' : 'check')
+    ev = c
+  }
+  assert.ok(ev.finish && r.run.done)
+  r.clear()
+  assert.equal(r.run, null)
+  assert.equal(fmtTime(83.45), '1:23.4')
+  // Leaving the course abandons the run.
+  const r2 = createRally(course)
+  r2.tick(5, null, 0)
+  r2.tick(0.1, { x: course.start.x, z: course.start.z }, 10)
+  assert.equal(r2.tick(0.1, { x: course.start.x + 400, z: course.start.z }, 10), 'lost')
+  // The lighthouse stands clear of the track and the trees.
+  const lh = L.lighthouse
+  assert.ok(L.trackD(lh.x, lh.z) > 30 && sIsleE(lh.x, lh.z) < 0.95)
+  assert.ok(L.acacias.concat(L.baobabs).every((t) => Math.hypot(t.x - lh.x, t.z - lh.z) > 18))
+  // The zipline runs downhill all the way, stays above the trees mid-span and its towers are off the road.
+  for (let u = 0; u <= 1; u += 0.05) assert.ok(zipSlope(u) < 0, 'zipline climbs at ' + u)
+  assert.ok(zipPoint(0.5).y > 16)
+  assert.ok(nwRoad(...ZIP.a) > 8 && nwRoad(...ZIP.b) > 8)
+  for (const [x, z] of [ZIP.a, ZIP.b]) assert.ok(x > nw.x0 + 5 && x < nw.x1 - 5 && z > nw.z0 + 5 && z < nw.z1 - 5)
+}
+console.log('v20 atlas regions, rally, zipline and lighthouse passed.')

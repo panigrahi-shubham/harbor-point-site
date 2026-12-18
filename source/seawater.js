@@ -13,6 +13,7 @@
 //  - Sky reflection with Fresnel, a sun glint, whitecaps on crests in wind, foam where waves meet
 //    the shore, and a Kelvin wake (two spreading arms and propwash) behind every moving boat.
 import * as T from 'three'
+import { NW } from './northwood.js'
 
 export const SEA = -0.32
 // The lake and lower river: the part of the map whose depth is baked.
@@ -250,6 +251,8 @@ float inIsle(vec2 p){vec2 u=isleUV(p);return step(0.,u.x)*step(u.x,1.)*step(0.,u
 float calm(vec2 p){return max(inLake(p),inIsle(p)*texture2D(uIsleDepth,isleUV(p)).g);}
 // Depth below the surface in metres (40 = open sea).
 float depthAt(vec2 p){
+  // v19: Northwood's valley floor is land (the sea plane stays flat and hidden under it).
+  if(p.x>${(NW.x0 - 46).toFixed(1)}&&p.x<${(NW.x1 + 46).toFixed(1)}&&p.y<${(NW.z1 + 2).toFixed(1)}&&p.y>${(NW.z0 - 60).toFixed(1)}) return 0.;
   if(inLake(p)>.5) return texture2D(uLakeDepth,lakeUV(p)).r*16.;
   if(inIsle(p)>.5){float r=texture2D(uIsleDepth,isleUV(p)).r;return max(0.,r*r*40.+(noise(p*.27)-.5)*.12);}
   vec2 u=(p-uTownBox.xy)*uTownBox.zw;
@@ -470,6 +473,7 @@ export function createSeaWater({ scene, ground, shore = [], isle = null }) {
 
   // CPU copy of the waves for boats.
   function depthAt(x, z) {
+    if (x > NW.x0 - 46 && x < NW.x1 + 46 && z < NW.z1 + 2 && z > NW.z0 - 60) return 0
     if (isle && x >= IB.x0 && x <= IB.x1 && z >= IB.z0 && z <= IB.z1) {
       const i = Math.min(isle.nx - 1, Math.floor((x - IB.x0) / IB.cell)),
         j = Math.min(isle.nz - 1, Math.floor((z - IB.z0) / IB.cell))

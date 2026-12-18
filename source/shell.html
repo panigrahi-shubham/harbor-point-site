@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Harbor Point · v18</title>
+    <title>Harbor Point · v20</title>
     <style>
       * {
         box-sizing: border-box;
@@ -563,6 +563,32 @@
       #views {
         display: flex;
         gap: 2px;
+        /* v20: twelve places, so the strip scrolls sideways when it doesn't fit. */
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+        scroll-behavior: smooth;
+      }
+      #views::-webkit-scrollbar {
+        display: none;
+      }
+      /* A soft fade on the side that has more places to scroll to. */
+      #views.more-r {
+        mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+      }
+      #views.more-l {
+        mask-image: linear-gradient(90deg, transparent, #000 36px);
+      }
+      #views.more-l.more-r {
+        mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent);
+      }
+      nav.pane > :not(#views) {
+        flex: none;
+      }
+      #views button {
+        flex: none;
+        white-space: nowrap;
       }
       #views .v {
         display: flex;
@@ -822,7 +848,7 @@
         }
         #views {
           width: 100%;
-          justify-content: center;
+          justify-content: safe center;
         }
         #views button.v {
           font-size: 12px;
@@ -1316,7 +1342,15 @@
         <button class="v" aria-pressed="true" title="Return to the original camera (1)">Coast</button>
         <button class="v" aria-pressed="false" title="Visit the church (2)">Old town</button>
         <button class="v" aria-pressed="false" title="View the Ferris wheel (3)">Pier</button>
-        <button class="v" title="Highlands (4)">Highlands</button
+        <button class="v" title="Highlands (4)">Highlands</button>
+        <button class="v" title="Docklands (5)">Docklands</button>
+        <button class="v" title="Silver Beach (6)">Beach</button>
+        <button class="v" title="Northwood (7)">Northwood</button>
+        <button class="v" title="Otter Lake (8)">Otter Lake</button>
+        <button class="v" title="Pine Hollow (9)">Pine Hollow</button>
+        <button class="v" title="Snowcap Peak">Snowcap</button>
+        <button class="v" title="Amberveld">Amberveld</button>
+        <button class="v" title="Amberveld lighthouse">Lighthouse</button
         ><button
           id="tour"
           title="Orbit automatically (T)"

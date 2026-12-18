@@ -19,6 +19,8 @@ export function fresh() {
     outfit: 0,
     stash: {},
     owned: { safehouse: true },
+    regions: {},
+    rallyBest: 0,
   }
 }
 
@@ -50,6 +52,9 @@ export function load(storage = globalThis.localStorage) {
       // v15: the wardrobe outfit and the safehouse weapon stash ({ pistol: rounds }).
       outfit: Number.isInteger(s.outfit) && s.outfit >= 0 ? s.outfit : 0,
       stash: s.stash && typeof s.stash === 'object' && !Array.isArray(s.stash) ? s.stash : {},
+      // v20: outer lands seen on the atlas, and the best Amberveld rally time.
+      regions: s.regions && typeof s.regions === 'object' && !Array.isArray(s.regions) ? s.regions : {},
+      rallyBest: Number.isFinite(s.rallyBest) && s.rallyBest > 0 ? s.rallyBest : 0,
     }
   } catch {
     return fresh()

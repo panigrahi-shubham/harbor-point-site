@@ -1,5 +1,6 @@
 // Day and night, the moon and stars, clouds, and weather for Harbor Point.
 import * as T from 'three'
+import { createClouds } from './clouds.js'
 
 const PI = Math.PI
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -167,6 +168,8 @@ export function createEnvironment(ctx) {
   clouds.position.y = 210
   clouds.renderOrder = -5
   scene.add(clouds)
+  // v19: heaped cumulus clouds over the flat layer.
+  const cumulus = createClouds(scene)
 
   // Rain and snow fall inside a box that moves with the camera. Positions come from the shader.
   function precipitation(count, isSnow) {
@@ -391,6 +394,16 @@ export function createEnvironment(ctx) {
     cloudMat.uniforms.shade.value.copy(cloudMat.uniforms.lit.value).multiplyScalar(0.62)
     cloudMat.uniforms.lit.value.lerp(tmp.set(0xffffff), state.flash)
     cloudMat.uniforms.fogColor.value.copy(hor)
+    cumulus.update(dt, {
+      cover: clamp(w.cloud * 1.05 + 0.22, 0, 1),
+      wind: w.wind,
+      sunDir: keyDir,
+      lit: cloudMat.uniforms.lit.value,
+      shade: tmp.copy(cloudMat.uniforms.lit.value).multiplyScalar(0.58).lerp(top, 0.25),
+      fog: hor,
+      sunColor: sky.material.uniforms.sunColor.value,
+      night,
+    })
 
     // Water picks up the light level and the sky.
     const wu = water.material.uniforms
@@ -473,5 +486,5 @@ export function createEnvironment(ctx) {
     positions.setXYZ(i, 0, -120, 0)
     positions.needsUpdate = true
   }
-  return { state, update, setWeather, setHour, snap, weather: w, sunDir, moonDir, cutPower, sky }
+  return { state, update, setWeather, setHour, snap, weather: w, sunDir, moonDir, cutPower, sky, cumulus }
 }
