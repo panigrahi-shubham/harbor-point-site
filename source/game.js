@@ -43,7 +43,7 @@ import { buildNightlife } from './nightlife.js'
 import * as Prop from './property.js'
 import { wetRoad } from './wetroad.js'
 import { createReflections } from './reflect.js'
-import { wind } from './sway.js'
+import { wind, viewGap } from './sway.js'
 import { createBirds } from './birds.js'
 import { KINDS, kindOf, createWheels } from './models.js'
 import { pineDetail } from './scenery.js'
@@ -3513,9 +3513,13 @@ export function startGame(ctx) {
       reflGround.copy(ctx.hemi.groundColor).multiplyScalar(0.22 * ctx.hemi.intensity)
       reflections.update(dt, su.top.value, su.horizon.value, reflGround, env.sunDir, su.sunColor.value)
     }
+    viewGap.value = mode === 'play' && !inSeat && !flight ? cam.position.distanceTo(controls.target) : 0
     streaming.update(dt)
     farCars.update(cars, cam, graphics.cfg.carNear, graphics.cfg.draw, kindOf, J.car)
     figures.sync(cam, paused ? 0 : dt, graphics.cfg)
+    // Auto graphics may change the resolution here, which clears the canvas, so this must come
+    // before the frame is drawn. After it, every change showed one black frame.
+    graphics.tick(dt, renderer.info)
     renderer.info.reset()
     // Where the sun is on screen, and how strongly it shines through (for sun shafts).
     tmpV.copy(env.sunDir).multiplyScalar(1500).add(cam.position).project(cam)
@@ -3531,7 +3535,6 @@ export function startGame(ctx) {
       speed: paused ? 0 : clamp((kmh - 14) / 26, 0, 1),
       warm: Math.max(0, 1 - Math.abs(hour - 18.4) / 1.6, 1 - Math.abs(hour - 6.2) / 1.4) * (1 - (env.weather.cloud || 0) * 0.7),
     })
-    graphics.tick(dt, renderer.info)
     meterTick(dt)
     if (saved) {
       cam.position.copy(saved[0])

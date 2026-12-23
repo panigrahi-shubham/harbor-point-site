@@ -332,7 +332,7 @@ vec2 wake(vec2 p,int b){
     // The arms spread at about 19.5 degrees: half-width grows with the distance travelled.
     float half_=B.z*.6+age*spd*.34;
     float fade=exp(-age*.15)*smoothstep(1.,4.,spd);
-    float arm=exp(-pow((lat-half_)/(.4+age*.22),2.));
+    float ax=(lat-half_)/(.4+age*.22),arm=exp(-ax*ax); // no pow(): its result for a negative base is undefined
     float wash=exp(-pow(lat/(B.z*.55+age*.25),2.))*exp(-age*.55);
     foam=max(foam,(arm+wash*1.2)*fade);
     ridge=max(ridge,arm*fade);

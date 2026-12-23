@@ -384,7 +384,8 @@ export function createGraphics({ renderer, scene, sun, fx, streaming, scenery, s
   let scale = 1 // Auto mode's resolution scale, 0.5..1 of the preset's pixel ratio
   let avg = 16,
     slow = 0,
-    fast = 0
+    fast = 0,
+    wait = 6 // seconds of fast frames before the resolution goes up again
   const meter = { fps: 60, ms: 16, calls: 0, tris: 0 }
   function pixelRatio() {
     return Math.max(0.45, Math.min(devicePixelRatio, cfg.pixel, 1900 / innerWidth) * scale)
@@ -415,6 +416,7 @@ export function createGraphics({ renderer, scene, sun, fx, streaming, scenery, s
     store(KEY, mode)
     name = mode === 'auto' ? start.device.pick : mode
     scale = 1
+    wait = 6
     apply()
   }
   // Fog thick enough that the world has faded out by the draw distance.
@@ -442,6 +444,7 @@ export function createGraphics({ renderer, scene, sun, fx, streaming, scenery, s
     } else slow = fast = 0
     if (slow > 2.5) {
       slow = 0
+      wait = Math.min(60, wait * 2) // it was too much: try again later, not every few seconds
       if (scale > 0.6) {
         scale = Math.max(0.6, scale - 0.1)
         renderer.setPixelRatio(pixelRatio())
@@ -451,7 +454,7 @@ export function createGraphics({ renderer, scene, sun, fx, streaming, scenery, s
         scale = 1
         apply()
       }
-    } else if (fast > 6 && scale < 1) {
+    } else if (fast > wait && scale < 1) {
       fast = 0
       scale = Math.min(1, scale + 0.1)
       renderer.setPixelRatio(pixelRatio())

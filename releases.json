@@ -3,6 +3,16 @@
   "file": "play/index.html",
   "releases": [
     {
+      "version": "20.1",
+      "date": "2026-12-23",
+      "title": "No more black flashes",
+      "notes": [
+        "The screen no longer flashes black when Auto graphics changes the sharpness while you drive.",
+        "Auto graphics changes the sharpness less often.",
+        "Trees between the camera and your car turn see-through."
+      ]
+    },
+    {
       "version": "20",
       "date": "2026-12-18",
       "title": "Lighthouse, zipline and rally",

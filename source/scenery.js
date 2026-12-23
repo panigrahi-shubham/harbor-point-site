@@ -261,7 +261,7 @@ export function buildScenery(scene, houses = HOUSES) {
     new T.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY(PI / 2),
   ])
   const tuftMat = new T.MeshLambertMaterial({ map: bladeTex, alphaTest: 0.45, side: T.DoubleSide })
-  addSway(tuftMat, 0.16)
+  addSway(tuftMat, 0.16, 1, false)
   const tufts = []
   for (let i = 0; i < 9000 && tufts.length < 6500; i++) {
     const t = 30 + seed(i, 4401) * (length - 30),

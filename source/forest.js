@@ -63,7 +63,7 @@ function materials() {
   const leaf = new T.MeshLambertMaterial({ map, vertexColors: true })
   addSway(leaf, 0.05, 8)
   const grass = new T.MeshLambertMaterial({ map, vertexColors: true, side: T.DoubleSide })
-  addSway(grass, 0.18, 1)
+  addSway(grass, 0.18, 1, false)
   const rock = new T.MeshLambertMaterial({ map, vertexColors: true })
   return { leaf, grass, rock }
 }
