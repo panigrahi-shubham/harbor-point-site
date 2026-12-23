@@ -8,6 +8,7 @@ export const SAND = -0.18
 import { BASIN, MAIN_Z } from './hollow.js'
 import { riverPhysics } from './river.js'
 import { savannaPhysics, ringWall, CAUSEWAY } from './savanna.js'
+import { eastPhysics, groundAt, landBlocks, inEast, NONE } from './east.js'
 import { northwoodPhysics, townNorthWall } from './northwood.js'
 
 // The world has about a thousand bodies, nearly all of them walls that never move. cannon-es
@@ -178,10 +179,16 @@ export function createPhysics(ctx) {
   }
   // v18: Amberveld, the savanna island, and the causeway out to it.
   savannaPhysics({ fixed, M, G })
-  fixed(244, 10, -235, 2, 20, 140)
+  // v21: the bridge to the East Hills leaves through the east wall.
+  fixed(244, 10, -254.8, 2, 20, 110.2)
+  fixed(244, 10, -113.2, 2, 20, 18.2)
   // v19: the north wall has a gap for the bridge to Northwood.
   townNorthWall(fixed)
   northwoodPhysics({ fixed, M, G })
+  // v21: Kingsway, Akari and the East Hills.
+  eastPhysics({ fixed, world, M, G, ALL })
+  // Kingsway's westernmost street ends at the water: a barrier closes it.
+  fixed(166.2, 3.2, 284, 0.4, 1.4, 6.5)
 
   const synced = []
   function sync(body, obj, offset = null) {
@@ -213,7 +220,13 @@ export function createPhysics(ctx) {
       { collisionFilterMask: mask, skipBackfaces: true },
       ray,
     )
-    return ray.hasHit ? ray.hitPointWorld.y : null
+    let best = ray.hasHit ? ray.hitPointWorld.y : null
+    // v21: the ground across the water is not made of boxes, so the ray does not see it.
+    if (mask & G.GROUND && inEast(x, z)) {
+      const h = groundAt(x, z, y)
+      if (h !== NONE && h >= y - depth && (best === null || h > best)) best = h
+    }
+    return best
   }
   const from = new C.Vec3(),
     to = new C.Vec3()
@@ -222,7 +235,11 @@ export function createPhysics(ctx) {
     from.set(a.x, a.y, a.z)
     to.set(b.x, b.y, b.z)
     world.raycastClosest(from, to, { collisionFilterMask: mask, skipBackfaces: true }, ray)
-    return ray.hasHit ? ray.hitPointWorld : null
+    const land = landBlocks(a, b)
+    if (!ray.hasHit) return land
+    const p = ray.hitPointWorld
+    if (land && Math.hypot(land.x - a.x, land.y - a.y, land.z - a.z) < Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z)) return land
+    return p
   }
   return { C, world, M, G, fixed, sync, unsync, update, groundBelow, rayHit, landEdge, sandEdge, yawQ }
 }

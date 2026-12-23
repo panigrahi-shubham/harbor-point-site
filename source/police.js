@@ -40,8 +40,8 @@ export function createPolice({ roads, spawnCar, removeCar, drive, phys, cam, car
     head = new T.Vector3(),
     eye = new T.Vector3()
 
-  function visible(x, z) {
-    tmp.set(x, 1, z).project(cam)
+  function visible(x, z, y = 0.17) {
+    tmp.set(x, y + 0.8, z).project(cam)
     return tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1
   }
   function spawn(player, stars) {
@@ -49,7 +49,7 @@ export function createPolice({ roads, spawnCar, removeCar, drive, phys, cam, car
     const goal = roads.nearest(player.x, player.z)
     const options = roads.nodes.filter((n) => {
       const d = Math.hypot(n.x - player.x, n.z - player.z)
-      return d > 80 && d < 170 && !visible(n.x, n.z) && units.every((u) => Math.hypot(u.c.body.position.x - n.x, u.c.body.position.z - n.z) > 25)
+      return d > 80 && d < 170 && !visible(n.x, n.z, n.y) && units.every((u) => Math.hypot(u.c.body.position.x - n.x, u.c.body.position.z - n.z) > 25)
     })
     if (!options.length) return null
     const n = options[Math.floor(Math.random() * options.length)]
@@ -59,7 +59,7 @@ export function createPolice({ roads, spawnCar, removeCar, drive, phys, cam, car
     const yaw = Math.atan2(-(ahead.z - n.z), ahead.x - n.x)
     const tactical = stars >= TACTICAL && units.filter((u) => u.c.tactical).length < 2
     // Tactical teams roll up in pickups.
-    const c = spawnCar({ x: n.x, z: n.z, yaw, paint: tactical ? TACTICAL_PAINT : POLICE_PAINT, police: true, clear: 8, kind: tactical ? 'truck' : 'car' })
+    const c = spawnCar({ x: n.x, y: n.y, z: n.z, yaw, paint: tactical ? TACTICAL_PAINT : POLICE_PAINT, police: true, clear: 8, kind: tactical ? 'truck' : 'car' })
     if (!c) return null
     c.state = 'police'
     c.armor = tactical ? 0.3 : 0.5
@@ -91,11 +91,11 @@ export function createPolice({ roads, spawnCar, removeCar, drive, phys, cam, car
       }
       const p = c.body.position,
         d = Math.hypot(p.x - player.x, p.z - player.z)
-      const lost = (d > 60 && !visible(p.x, p.z)) || d > 200 || p.y < -3
+      const lost = (d > 60 && !visible(p.x, p.z, p.y)) || d > 200 || p.y < -3
       if (c.state === 'retreat' && lost) recycle(u)
       else if (c.hp <= 0 || c.upright < 0.3) {
         c.lost += dt
-        if (c.lost > 5 && !visible(p.x, p.z)) recycle(u)
+        if (c.lost > 5 && !visible(p.x, p.z, p.y)) recycle(u)
       } else c.lost = 0
       const on = Math.floor(flashT * 5 + units.indexOf(u)) % 2
       if (c.obj.userData.bar) c.obj.userData.bar.forEach((m, i) => (m.visible = c.state === 'police' && c.hp > 0 && (i ^ on) === 1))

@@ -4,6 +4,7 @@ import { bend } from './highlands.js'
 import { isleE, CAUSEWAY } from './savanna.js'
 import { BASIN, basinE, PLACES as HOLLOW } from './hollow.js'
 import { LIFT, along, LENGTH as RUN } from './snowpeak.js'
+import { EAST_PLACES, EAST_LABELS, EAST_REGIONS } from './eastmap.js'
 import { bridge, CAMP, JETTY, LAKE, lakeE, trailDist, SAMPLES } from './river.js'
 
 export const GRID = { x0: -1230, z0: -470, cell: 8, cols: 200, rows: 80 }
@@ -34,6 +35,7 @@ export function placesList() {
     { id: 'chapel', name: 'Hollow chapel', x: HOLLOW.chapel[0], z: HOLLOW.chapel[1] - 12, r: 10, note: 'The oldest building in Pine Hollow.' },
     { id: 'summit', name: 'Snowcap summit', x: LIFT.top[0], z: LIFT.top[1], r: 12, note: 'The highest point you can stand on.' },
     { id: 'lift', name: 'Snowcap chairlift', x: LIFT.bottom[0], z: LIFT.bottom[1], r: 10, note: 'Ride up, ski down.' },
+    ...EAST_PLACES,
   ]
   return places
 }
@@ -166,6 +168,7 @@ export const LABELS = [
   ['Otter Lake', LAKE.x, LAKE.z + 4, 13],
   ['Pine Hollow', BASIN.x, BASIN.z + 40, 18],
   ['Snowcap Peak', -1060, -330, 16],
+  ...EAST_LABELS,
 ]
 export { SAMPLES as RIVER_SAMPLES }
 
@@ -175,6 +178,7 @@ export const REGIONS = [
   // Amberveld: the island and its shallows (and the west end of the causeway).
   { id: 'amberveld', x0: -1840, x1: -1230, z0: -300, z1: 140, inside: (x, z) => isleE(x, z) < 1.32 || (x > -1340 && Math.abs(z - CAUSEWAY.z) < 30) },
   { id: 'northwood', x0: -240, x1: 240, z0: -690, z1: -398 },
+  ...EAST_REGIONS,
 ]
 export const regionAt = (x, z) => REGIONS.find((r) => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1 && (!r.inside || r.inside(x, z))) || null
 // Is the map uncovered here? Inside the grid it is the fog; in an outer land it is whether that

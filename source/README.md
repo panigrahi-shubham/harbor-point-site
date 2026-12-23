@@ -1,6 +1,14 @@
-# Harbor Point v20.0 · Lighthouse, zipline and rally
+# Harbor Point v21.0 · Two cities and the mountain roads
 
-Open **Harbor-Point-v20.html** in a browser with WebGL 2. This single file includes Three.js, cannon-es, the generated town and sound effects. It runs offline, on a desktop computer or on a phone.
+`npm run build` makes **Harbor-Point-v21.html**: Three.js, cannon-es, the generated town and the sound effects in one page. The two cities and the East Hills are packed files in `assets/areas/`; the page loads them from `areas/` next to it when the player comes near. `SINGLE=1 npm run build` also writes a copy with everything inside, which runs from one file, offline.
+
+## v21: Kingsway, Akari and the East Hills
+
+- **The land** (`east.js`, `assets/east.data.js`). Heights, roads, bridges, the Granite Peak Tunnel and all solid boxes of the Godot version, packed by `tools/east/pack.py <godot project>`. `Land` is one shape for the physics that answers for wheels, boxes and people directly, so the hills cost about as much as a flat floor.
+- **The looks** (`areas.js`, `assets/areas/*`). Four areas: Kingsway, Akari, the bridges and the hills. Each is fetched within the view distance and unpacked a few milliseconds at a time between frames. Windows show rooms behind the glass on High.
+- **City life** (`citylife.js`). Traffic follows lanes, turns at junctions and stops at the lights; cars stand at the kerbs; the town's walkers are lent to the pavements while the player is there. Police, helicopter, bikes, boats and swimming know the new land and its quays.
+- **Map** (`eastmap.js`). The atlas and the small map show both cities and the hills, under fog until visited; eight new places to find, twenty in all. Pie at the Eagle's Nest café restores health.
+- The town, the pass and the islands cost the same as in v20.2 (headless, High): town 331 ms against 324, coast 239 against 231, the same number of triangles. Kingsway 151 ms, Akari 175 ms, Skyline Summit 192 ms.
 
 ## v20: lighthouse, zipline, rally and a fogged atlas
 

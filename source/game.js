@@ -42,6 +42,9 @@ import { SCENES, SPEAKERS, pedLine, copLine, BOUNCER, djBreak, talkSegment, song
 import { buildNightlife } from './nightlife.js'
 import * as Prop from './property.js'
 import { wetRoad } from './wetroad.js'
+import { createAreas } from './areas.js'
+import { createCityLife } from './citylife.js'
+import * as east from './east.js'
 import { createReflections } from './reflect.js'
 import { wind, viewGap } from './sway.js'
 import { createBirds } from './birds.js'
@@ -211,6 +214,7 @@ export function startGame(ctx) {
     c.since = clock
   }
   function toTraffic(c) {
+    if (c.type === 'net') return life.rest(c)
     const b = c.body,
       [x, z, yaw] = lanePose(c, c.u)
     b.type = C.Body.KINEMATIC
@@ -235,10 +239,10 @@ export function startGame(ctx) {
     c.obj.material = ctx.carMat
   }
   // Cars made during play: mission cars, police and racers. They sit on the road surface.
-  function spawnCar({ x, z, yaw = 0, paint, police = false, clear = 0, kind = 'car' }) {
+  function spawnCar({ x, y = 0.17, z, yaw = 0, paint, police = false, clear = 0, kind = 'car' }) {
     if (clear) clearArea(x, z, clear)
     const o = extra(x, z, yaw, paint, kind)
-    o.position.y = 0.17
+    o.position.y = y
     if (police) liveried(o)
     const c = addParked(o)
     c.home = null
@@ -323,7 +327,8 @@ export function startGame(ctx) {
     for (const c of [...cars]) {
       const p = c.body.position
       if (Math.hypot(p.x - x, p.z - z) > r || c === J.car) continue
-      if (c.state === null) {
+      if (c.type === 'net' && c.state === null) life.rest(c)
+      else if (c.state === null) {
         // Move the body now too, so a car spawned here this frame never overlaps it.
         c.u += c.s * (r * 2 + 30)
         const [px, pz, yaw] = lanePose(c, c.u)
@@ -424,8 +429,71 @@ export function startGame(ctx) {
   const birds = createBirds(scene)
   // v14: world streaming, level of detail and graphics presets (graphics.js).
   const streaming = createStreaming({ scene, cam, renderer })
+  // v21: the buildings, streets and bridges across the water, fetched when the player comes near.
+  const areas = createAreas({ scene, streaming, glow: ctx.glow })
   for (const [mesh, kind] of ctx.streamCells || []) streaming.addCell(mesh, kind)
   for (const [fine, coarse] of ctx.terrainTiles || []) streaming.addTerrain(fine, coarse)
+  // v21: cars and people over there (citylife.js).
+  const slopeAt = { nx: 0, ny: 1, nz: 0 },
+    noseQ = new C.Quaternion(),
+    Zc = new C.Vec3(0, 0, 1),
+    seenP = new T.Vector3()
+  const life = createCityLife({
+    C,
+    COM,
+    rnd,
+    npcs,
+    cars,
+    view: () => sight.far,
+    hour: () => env.state.hour,
+    mine: () => J.car,
+    seen(x, y, z) {
+      seenP.set(x, y, z).project(cam)
+      return seenP.z < 1 && Math.abs(seenP.x) < 1.1 && Math.abs(seenP.y) < 1.1
+    },
+    makeCar() {
+      const o = extra(0, 0, 0, ctx.paints[Math.floor(rnd() * ctx.paints.length)], rnd() < 0.22 ? 'truck' : 'car')
+      const c = { obj: o, body: carBody(o, true), type: 'net', state: null, s: 1, u: 0, speed: 0 }
+      wireCar(c)
+      c.body.addEventListener('collide', (e) => {
+        if (c.state || e.body.type !== C.Body.DYNAMIC) return
+        if (Math.abs(e.contact.getImpactVelocityAlongNormal()) > (e.body.collisionFilterGroup === G.CAR ? 4.5 : 9)) crashQueue.add(c)
+      })
+      this.dropCar(c)
+      return c
+    },
+    addCar(c) {
+      c.obj.position.set(c.x, c.y, c.z)
+      if (!c.obj.parent) scene.add(c.obj)
+      if (!c.body.world) world.addBody(c.body)
+      phys.unsync(c.body)
+      phys.sync(c.body, c.obj, new C.Vec3(0, COM, 0))
+      byBody.set(c.body, c)
+      cars.push(c)
+      traffic.push(c)
+    },
+    dropCar(c) {
+      const b = c.body
+      b.type = C.Body.KINEMATIC
+      b.mass = 0
+      b.updateMassProperties()
+      b.collisionFilterGroup = G.TRAFFIC
+      b.collisionFilterMask = G.PLAYER | G.CAR | G.PROP | G.RAG
+      b.allowSleep = false
+      b.velocity.setZero()
+      b.angularVelocity.setZero()
+      c.state = null
+      c.speed = 0
+      repair(c)
+      if (b.world) world.removeBody(b)
+      phys.unsync(b)
+      scene.remove(c.obj)
+      byBody.delete(b)
+      for (const list of [cars, traffic]) if (list.includes(c)) list.splice(list.indexOf(c), 1)
+    },
+    parkCar: ({ x, y, z, yaw }) => spawnCar({ x, y: y + 0.02, z, yaw, paint: ctx.paints[Math.floor(rnd() * ctx.paints.length)], kind: rnd() < 0.2 ? 'truck' : 'car' }),
+    removeCar,
+  })
   const farCars = createFarCars(scene, KINDS)
   renderer.info.autoReset = false
   const graphics = createGraphics({
@@ -437,6 +505,8 @@ export function startGame(ctx) {
     scenery: ctx.scenery,
     setWheels: (w) => wheels.set(w),
     onChange(name) {
+      areas.setQuality(name)
+      life.setQuality(name)
       renderer.shadowMap.needsUpdate = true
       const q = document.querySelector('#quality')
       if (q) q.value = graphics?.mode ?? q.value
@@ -448,6 +518,21 @@ export function startGame(ctx) {
       ctx.wildlife?.setDetail(name)
     },
   })
+
+  // v21: the shadow map covers the town. Across the water it moves along with the player instead.
+  let cityClock = 0
+  const sunHome = ctx.sun.target.position.clone(),
+    sunAt = sunHome.clone()
+  function followSun() {
+    const p = mode === 'explore' ? controls.target : J.car?.body.position || jb.position
+    if (inside) return
+    if (east.pastBridges(p.x, p.z)) sunAt.set(Math.round(p.x / 45) * 45, Math.round(Math.max(0, p.y) / 20) * 20, Math.round(p.z / 45) * 45)
+    else sunAt.copy(sunHome)
+    if (sunAt.equals(ctx.sun.target.position)) return
+    ctx.sun.target.position.copy(sunAt)
+    ctx.sun.target.updateMatrixWorld()
+    renderer.shadowMap.needsUpdate = true
+  }
 
   const poles = createPoles(ctx, phys, env, (p) => {
     if (J.car?.body === p.car || Math.hypot(cam.position.x - p.x, cam.position.z - p.z) < 45)
@@ -844,7 +929,8 @@ export function startGame(ctx) {
       clear: (a, b) => !inside && !phys.rayHit(a, b, G.STATIC),
       shoot: heliShot,
       crash: heliCrash,
-      ground: (x, z) => (x < -222 ? Math.max(0.17, landscape(x, z, true)) : 0.17),
+      ground: (x, z) => (x < -222 ? Math.max(0.17, landscape(x, z, true)) : east.inEast(x, z) ? Math.max(0.17, east.groundAt(x, z)) : 0.17),
+      tops: (x, z) => (east.inEast(x, z) ? phys.groundBelow(x, 230, z, 235, G.GROUND | G.STATIC) ?? 0 : 0),
       night: env.state.night,
     })
     combatTick(dt)
@@ -1101,6 +1187,7 @@ export function startGame(ctx) {
         b.quaternion.vmult(v3.set(sx, 0, s * 1.6), v3)
         actors.spawn({
           x: b.position.x + v3.x,
+          y: b.position.y + 1.5,
           z: b.position.z + v3.z,
           team: 'police',
           look: c.tactical ? 'tactical' : 'police',
@@ -2138,11 +2225,23 @@ export function startGame(ctx) {
     if (door) return goInside(door)
     const sign = nearSign()
     if (sign) return buyBusiness(sign)
+    if (nearCafe()) return eatPie()
     if (!J.car && !nearestCar() && nearLift()) return startLift()
     if (!J.car && !nearestCar() && nearZip()) return startZip()
     toggleCar()
   }
+  // v21: the café on Eagle's Rock.
+  const PIE = 5
+  const nearCafe = () => !J.car && !inside && Math.hypot(jb.position.x - east.CAFE.x, jb.position.z - east.CAFE.z) < 3.4 && jb.position.y > 60
+  function eatPie() {
+    if (save.cash < PIE) return toast('You need $' + PIE + ' for the pie.', 2.4)
+    save.cash -= PIE
+    health.hp = 100
+    persist()
+    toast('Warm pie, good coffee. Nico feels well again.', 2.6)
+  }
   function propertyPrompt() {
+    if (nearCafe()) return "E for pie and coffee at the Eagle's Nest ($" + PIE + ')'
     const spot = nearSpot()
     if (spot) return 'E to ' + spot.label
     const g = nearGarage()
@@ -2166,6 +2265,7 @@ export function startGame(ctx) {
     blips.length = 0
     const list = []
     const view = missions.view()
+    blips.push({ x: east.CAFE.x, z: east.CAFE.z, label: '☕', color: '#ffcf8a', edge: false })
     if (!view) {
       for (const m of missions.starts()) {
         list.push({ x: m.x, z: m.z, r: 1.5, h: 5, color: m.story ? 0xff6ad5 : m.done ? 0xc9a63c : 0xffd34d })
@@ -2651,10 +2751,12 @@ export function startGame(ctx) {
       const b = c.body
       b.quaternion.vmult(new C.Vec3(0, 0, -1.6), v3)
       const path =
-        c.type === 'coast'
+        c.type === 'net'
+          ? life.pavement(b.position.x, b.position.z)
+          : c.type === 'coast'
           ? npcs.paths[0]
           : npcs.paths.find((p) => p.type === 'row' && Math.abs(p.z - c.z) < 7) || npcs.paths[0]
-      npcs.spawnDriver(b.position.x + v3.x, b.position.z + v3.z, path)
+      if (path) npcs.spawnDriver(b.position.x + v3.x, b.position.z + v3.z, path)
       if (cop) {
         c.state = 'stolen'
         c.since = clock
@@ -2722,9 +2824,11 @@ export function startGame(ctx) {
   // ---------- v15: boats (boats.js) ----------
   // The sea: south of the beach in town, and all of the bay east of the boardwalk, minus the piers.
   const seaAt = (x, z) => {
-    if (x < -262 || x > 700 || z > 600) return false
-    if (x <= 241) return z > phys.sandEdge(x) + 1.5
-    if (z < -330) return false
+    if (x < -262 || x > 1000 || z > 630) return false
+    if (x <= 241 && !(x > 60 && z > 200)) return z > phys.sandEdge(x) + 1.5
+    // v21: round the islands and along the hills, but not onto them or into the feet of the bridges.
+    if (z < -840 || (z < -330 && x < 300)) return false
+    if (ctx.sea.depthAt(x, z) < 1 || east.pierAt(x, z)) return false
     if (x < 281 && z > -190 && z < -176) return false // the bathing pier
     if (x > 271.5 && x < 280.5 && z > -202 && z < -164) return false // its T-head
     return true
@@ -2768,7 +2872,7 @@ export function startGame(ctx) {
       for (const [ox, oz] of tries) {
         const tx = b.x + ox,
           tz = b.z + oz
-        const gy = phys.groundBelow(tx, 3, tz, 5, G.GROUND)
+        const gy = phys.groundBelow(tx, 3, tz, 5, tx > 246 || (tx > 140 && tz > 200) ? G.GROUND | G.STATIC : G.GROUND)
         if (gy !== null && gy > -0.5) {
           x = tx
           z = tz
@@ -2888,6 +2992,10 @@ export function startGame(ctx) {
     // Traffic moves along its lanes.
     for (let c of traffic) {
       if (c.state) continue
+      if (c.type === 'net') {
+        life.step(c, dt)
+        continue
+      }
       const b = c.body,
         [x0, z0] = lanePose(c, c.u)
       c.u += c.s * c.speed * dt * (c.type === 'coast' ? Math.cos(tangent(x0)) : 1)
@@ -2911,7 +3019,15 @@ export function startGame(ctx) {
       if (!c.bike || c.body.sleepState === C.Body.SLEEPING) continue
       const b = c.body
       b.quaternion.vmult(fwd.set(1, 0, 0), fwd)
-      b.quaternion.setFromAxisAngle(Yc, Math.atan2(-fwd.z, fwd.x))
+      const heading = Math.atan2(-fwd.z, fwd.x)
+      b.quaternion.setFromAxisAngle(Yc, heading)
+      if (east.inEast(b.position.x, b.position.z) && east.groundAt(b.position.x, b.position.z, b.position.y, slopeAt) > b.position.y - 1.2) {
+        // Nose up or down with the road.
+        const rise = -(slopeAt.nx * Math.cos(heading) - slopeAt.nz * Math.sin(heading)) / slopeAt.ny
+        c.nose = (c.nose || 0) + (Math.atan(rise) - (c.nose || 0)) * Math.min(1, dt * 12)
+        noseQ.setFromAxisAngle(Zc, c.nose)
+        b.quaternion.mult(noseQ, b.quaternion)
+      } else c.nose = 0
       b.angularVelocity.x = b.angularVelocity.z = 0
     }
     const me = J.car ? J.car.body.position : jb.position
@@ -2924,13 +3040,16 @@ export function startGame(ctx) {
       if (!c.state || c === J.car || b.sleepState === C.Body.SLEEPING) continue
       if (c.state === 'police' || c.state === 'retreat' || c.state === 'racer' || c.state === 'runner') continue
       b.quaternion.vmult(upv.set(0, 1, 0), upv)
-      if (upv.y < 0.6 || b.position.y > 1.6) continue
+      const onHill = east.inEast(b.position.x, b.position.z)
+      if (upv.y < 0.6 || (b.position.y > 1.6 && !(onHill && b.position.y - east.groundAt(b.position.x, b.position.z, b.position.y) < 1.1))) continue
       b.quaternion.vmult(fwd.set(1, 0, 0), fwd)
       b.quaternion.vmult(side.set(0, 0, 1), side)
       const vf = b.velocity.dot(fwd),
         vs = b.velocity.dot(side),
-        kf = Math.min(1, 2.2 * dt),
-        ks = Math.min(1, 7 * dt)
+        // On a slope the brake has to hold the car, not only slow it down.
+        slow = onHill && b.velocity.lengthSquared() < 2,
+        kf = Math.min(1, (slow ? 40 : 2.2) * dt),
+        ks = Math.min(1, (slow ? 40 : 7) * dt)
       b.velocity.x -= fwd.x * vf * kf + side.x * vs * ks
       b.velocity.z -= fwd.z * vf * kf + side.z * vs * ks
       b.angularVelocity.y *= 1 - Math.min(1, 3 * dt)
@@ -2988,22 +3107,42 @@ export function startGame(ctx) {
       J.grounded = false
       touch.jump = false
     }
-    if (J.inWater && p.z < phys.sandEdge(clamp(p.x, -260, 240)) + 0.9 && ml > 0.1) v.y = Math.max(v.y, 3.4)
+    if (J.inWater && p.x < 246 && p.z < phys.sandEdge(clamp(p.x, -260, 240)) + 0.9 && ml > 0.1) v.y = Math.max(v.y, 3.4)
     // Lakes: climb out onto a shore or a jetty ahead.
-    if (J.inWater && p.x < -262 && ml > 0.1) {
-      const top = phys.groundBelow(p.x + mx * 1.1, 1.6, p.z + mz * 1.1, 3, G.GROUND)
-      if (top !== null && top > -0.5) {
-        p.set(p.x + mx * 0.9, top + 0.08, p.z + mz * 0.9)
-        v.set(mx, 0.5, mz)
+    // v21: the quays of the islands have ladders, so the same goes for them.
+    const overEast = p.x > 246 || (p.x > 140 && p.z > 200)
+    if (J.inWater && (p.x < -262 || overEast) && ml > 0.1) {
+      if (overEast) climbQuay(p, v, mx, mz)
+      else {
+        const top = phys.groundBelow(p.x + mx * 1.1, 1.6, p.z + mz * 1.1, 4, G.GROUND)
+        if (top !== null && top > -0.5) {
+          p.set(p.x + mx * 0.9, top + 0.08, p.z + mz * 0.9)
+          v.set(mx, 0.5, mz)
+        }
       }
     }
     if (J.inWater) {
       // Tread water with the head above the surface; the open sea pushes back to the beach.
       v.y += ((-1.05 - p.y) * 9 - v.y * 2.5) * dt
       const shoreline = phys.sandEdge(clamp(p.x, -260, 240))
-      if (p.z > shoreline + 45 && p.x > -262) v.z -= 6 * dt
+      if (p.z > shoreline + 45 && p.x > -262 && p.x < 130) v.z -= 6 * dt
+      // v21: the far side of the east.
+      if (p.x >= 130 && p.z > 560) v.z -= 6 * dt
+      if (p.x > 1000) v.x -= 6 * dt
+      if (p.x > 94 && p.z < -840) v.z += 6 * dt
     }
     if (J.grounded && v.y < 0) v.y = Math.max(v.y, -1)
+  }
+  // Up a ladder at the quay: the first spot ahead that is dry, and clear of the railing.
+  function climbQuay(p, v, mx, mz) {
+    const top = (d) => phys.groundBelow(p.x + mx * d, 4.4, p.z + mz * d, 6, G.GROUND | G.STATIC) ?? -9
+    for (const d of [1, 1.6, 2.2]) {
+      const y = top(d)
+      if (y < -0.5 || y > 2.6 || top(d - 0.4) > y + 0.5 || top(d + 0.4) > y + 0.5) continue
+      p.set(p.x + mx * d, y + 0.08, p.z + mz * d)
+      v.set(mx, 0.5, mz)
+      return
+    }
   }
   const playing = () => mode === 'play' && !flight && !J.down
 
@@ -3051,10 +3190,11 @@ export function startGame(ctx) {
   }
   function trafficBrains(dt) {
     const obstacles = []
-    if (!J.car) obstacles.push([jb.position.x, jb.position.z, 3.6, 1.5])
-    for (let c of cars) if (c.state) obstacles.push([c.body.position.x, c.body.position.z, 6.2, 2.1])
+    if (!J.car) obstacles.push([jb.position.x, jb.position.z, 3.6, 1.5, jb.position.y])
+    for (let c of cars) if (c.state) obstacles.push([c.body.position.x, c.body.position.z, 6.2, 2.1, c.body.position.y - 0.5])
     for (let n of npcs.list)
-      obstacles.push([n.body ? n.body.position.x : n.x, n.body ? n.body.position.z : n.z, 4, 1.4])
+      obstacles.push([n.body ? n.body.position.x : n.x, n.body ? n.body.position.z : n.z, 4, 1.4, n.y])
+    life.brains(dt, obstacles)
     for (let [, lane] of lanes) {
       for (let c of lane) {
         if (c.state) continue
@@ -3222,6 +3362,7 @@ export function startGame(ctx) {
 
     snowTick()
     slopes.update(paused ? 0 : dt, Math.hypot(cam.position.x - LIFT.bottom[0], cam.position.z - (LIFT.bottom[1] + LIFT.top[1]) / 2) < 420)
+    followSun()
     env.update(dt, !paused)
     graphics.see(dt, scene.fog, mode === 'explore' || (flight && !flight.play), cam.position.y)
     // Indoors: soft, even light whatever the hour, and no sun through the roof.
@@ -3431,7 +3572,7 @@ export function startGame(ctx) {
       } else if (J.ski) prompt = skiPrompt()
       else if (J.boat) prompt = Math.hypot(J.boat.x - J.boat.dock.x, J.boat.z - J.boat.dock.z) < 9 ? 'E to get off at the dock' : ''
       else if (J.inWater && boats.near(jb.position.x, jb.position.z)) prompt = 'E to climb into the boat'
-      else if (J.inWater) prompt = 'Swimming. Head back to the beach'
+      else if (J.inWater) prompt = east.inEast(jb.position.x, jb.position.z) ? 'Swimming. Head for the shore' : 'Swimming. Head back to the beach'
       else {
         prompt = propertyPrompt()
         const c = !prompt && !inside && nearestCar()
@@ -3513,6 +3654,10 @@ export function startGame(ctx) {
       }
     }
     wet.update(wetness, scene.fog ? scene.fog.color : skyFallback, cam, glints, gn)
+    cityClock += paused ? 0 : dt
+    areas.weather(wetness, scene.fog ? scene.fog.color : skyFallback)
+    if (!inside && mode === 'play') life.update(paused ? 0 : dt, atPlayer, cityClock)
+    if (!inside) areas.update(paused ? 0 : dt, cam.position.x, cam.position.z, cityClock)
     wind.value.x += paused ? 0 : dt
     birds.update(paused ? 0 : dt, env)
     wind.value.y += ((env.weather.wind || 0.6) * 0.65 - wind.value.y) * Math.min(1, dt)
@@ -3728,6 +3873,9 @@ export function startGame(ctx) {
   // Expose a small handle for testing in the browser console.
   graphics.apply()
   window.harbor = {
+    areas,
+    life,
+    east,
     figures,
     renderer,
     graphics,

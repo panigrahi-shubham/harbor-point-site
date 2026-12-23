@@ -10,15 +10,15 @@ Live at https://panigrahi-shubham.github.io/harbor-point-site/ (GitHub Pages, se
 That copies the build to `play/index.html` and adds the version to `releases.json`,
 which feeds the "What's new" list on the landing page. Then commit and run `git push origin main main:gh-pages`.
 
-By hand: replace `play/index.html` with the new build and add an entry at the top of `releases.json`.
+By hand: replace `play/index.html` with the new build, copy `source/assets/areas/*` to `play/areas/` and add an entry at the top of `releases.json`.
 
 ## Files
 
-- `source/` the game's source code with its full history (Three.js + cannon-es, bundled by esbuild). `cd source && npm install && npm run build` makes the single-file build; `npm test` runs the tests.
+- `source/` the game's source code with its full history (Three.js + cannon-es, bundled by esbuild). `cd source && npm install && npm run build` makes the build (`SINGLE=1 npm run build` also makes a copy with the areas inside, to try from one file); `npm test` runs the tests.
 
 - `index.html` landing page
 - `world/` the whole world in 3D (fly, drive, train, tour). `world/index.html` is the page and its guide, `world/world.js` the bundled Three.js code, `world/fonts/` Barlow (SIL Open Font License). It is separate from the game and saves nothing to the game's progress.
-- `play/index.html` the game (one self-contained HTML file)
+- `play/index.html` the game, and `play/areas/` the packed cities and hills it loads when the player comes near (`update.sh` copies both)
 - `releases.json` version history shown on the landing page
 - `img/` screenshots (WebP)
 - `fonts/overpass.woff2` Overpass, SIL Open Font License

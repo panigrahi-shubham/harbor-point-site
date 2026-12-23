@@ -2,6 +2,7 @@
 // jump out of the way of fast cars, and tumble (then get back up) if they are hit.
 import { MAIN, MAIN_Z } from './hollow.js'
 import * as T from 'three'
+import { inEast, groundAt as eastGround, NONE } from './east.js'
 import { makeHuman, animate, randomLook } from './people.js'
 
 export function createNPCs(ctx, phys, rnd) {
@@ -10,7 +11,14 @@ export function createNPCs(ctx, phys, rnd) {
   const list = []
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
   const SAND = -0.18
-  const groundAt = (x, z) => (z > landEdge(x) + 1.9 ? SAND : 0.17)
+  // y: where the feet were, because over in the east there are bridges and tunnels.
+  const groundAt = (x, z, y = 3) => {
+    if (inEast(x, z)) {
+      const h = eastGround(x, z, y + 1)
+      if (h !== NONE) return h
+    }
+    return z > landEdge(x) + 1.9 ? SAND : 0.17
+  }
 
   // A path maps a distance u to a point and a heading.
   function pose(path, u, out) {
@@ -20,6 +28,20 @@ export function createNPCs(ctx, phys, rnd) {
       out.z = shore(u) + path.k / Math.cos(t)
       out.dx = Math.cos(t)
       out.dz = -Math.sin(t)
+    } else if (path.type === 'loop') {
+      // v21: round a block of Kingsway or Akari, k metres beside the line.
+      const d = ((u % path.long) + path.long) % path.long,
+        at = path.at
+      let i = 1
+      while (i < at.length - 1 && at[i] < d) i++
+      const [ax, az] = path.ring[i - 1],
+        [bx, bz] = path.ring[i],
+        l = at[i] - at[i - 1] || 1,
+        t = (d - at[i - 1]) / l
+      out.dx = (bx - ax) / l
+      out.dz = (bz - az) / l
+      out.x = ax + (bx - ax) * t - out.dz * path.k
+      out.z = az + (bz - az) * t + out.dx * path.k
     } else if (path.type === 'row') {
       out.x = u
       out.z = path.z
@@ -51,6 +73,32 @@ export function createNPCs(ctx, phys, rnd) {
   }
 
   const P = { x: 0, z: 0, dx: 1, dz: 0 }
+  // The distance along a path that is closest to x, z.
+  function nearestU(path, x, z) {
+    if (path.type !== 'loop') return clamp(path.type === 'col' ? z : x, path.min, path.max)
+    let best = 0,
+      bd = Infinity
+    for (let i = 1; i < path.at.length; i++) {
+      const [ax, az] = path.ring[i - 1],
+        [bx, bz] = path.ring[i],
+        l = path.at[i] - path.at[i - 1] || 1,
+        t = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (l * l), 0, 1),
+        d = Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z)
+      if (d < bd) {
+        bd = d
+        best = path.at[i - 1] + l * t
+      }
+    }
+    return best
+  }
+  // Somebody walks somewhere else from now on.
+  function move(n, path, u) {
+    n.path = path
+    n.u = u
+    n.off = 0
+    n.y = 3
+    place(n, 0)
+  }
   function spawn(path, u, opts = {}) {
     const h = makeHuman(randomLook(rnd))
     scene.add(h.root)
@@ -86,7 +134,7 @@ export function createNPCs(ctx, phys, rnd) {
     // The normal points to the left of the path direction.
     n.x = P.x - P.dz * n.off
     n.z = P.z + P.dx * n.off
-    n.y = groundAt(n.x, n.z)
+    n.y = groundAt(n.x, n.z, n.y)
     n.h.root.position.set(n.x, n.y, n.z)
     n.dx = P.dx
     n.dz = P.dz
@@ -127,7 +175,7 @@ export function createNPCs(ctx, phys, rnd) {
     n.body = null
     n.x = b.position.x
     n.z = b.position.z
-    if (b.position.y < -0.8 || Math.abs(n.x) > 300) {
+    if (b.position.y < -0.8 || (Math.abs(n.x) > 300 && !inEast(n.x, n.z))) {
       // Fell into the sea: walk back out of the water from the path.
       n.off = 0
       n.mode = 'walk'
@@ -146,13 +194,12 @@ export function createNPCs(ctx, phys, rnd) {
     n.from = n.h.root.quaternion.clone()
     const e = new T.Euler().setFromQuaternion(n.from, 'YXZ')
     n.yaw = e.y
-    n.y = groundAt(n.x, n.z)
+    n.y = groundAt(n.x, n.z, b.position.y)
     rejoin(n)
   }
   // Pick the path back up from wherever the person is now.
   function rejoin(n) {
-    if (n.path.type === 'col') n.u = clamp(n.z, n.path.min, n.path.max)
-    else n.u = clamp(n.x, n.path.min, n.path.max)
+    n.u = nearestU(n.path, n.x, n.z)
     pose(n.path, n.u, P)
     n.off = clamp((n.x - P.x) * -P.dz + (n.z - P.z) * P.dx, -12, 12)
   }
@@ -181,8 +228,7 @@ export function createNPCs(ctx, phys, rnd) {
     return true
   }
   function pathPoint(n) {
-    const u = n.path.type === 'col' ? clamp(n.z, n.path.min, n.path.max) : clamp(n.x, n.path.min, n.path.max)
-    pose(n.path, u, P)
+    pose(n.path, nearestU(n.path, n.x, n.z), P)
     return { x: P.x, z: P.z }
   }
   const eyeA = new T.Vector3(),
@@ -207,9 +253,11 @@ export function createNPCs(ctx, phys, rnd) {
           nx = n.x + (dx / d) * stepLen,
           nz = n.z + (dz / d) * stepLen
         // Walls stop them, and nobody wades out to sea.
-        eyeA.set(n.x, 0.9, n.z)
-        eyeB.set(nx + (dx / d) * 0.4, 0.9, nz + (dz / d) * 0.4)
-        const wet = phys.sandEdge && nx > -262 && nx < 241 && nz > phys.sandEdge(nx) - 1
+        const eyes = n.y + 0.73
+        eyeA.set(n.x, eyes, n.z)
+        eyeB.set(nx + (dx / d) * 0.4, eyes, nz + (dz / d) * 0.4)
+        const over = inEast(nx, nz) && eastGround(nx, nz, n.y + 1) !== NONE
+        const wet = !over && phys.sandEdge && nx > -262 && nx < 241 && nz > phys.sandEdge(nx) - 1
         if (!wet && !phys.rayHit(eyeA, eyeB, G.STATIC)) {
           n.x = nx
           n.z = nz
@@ -234,7 +282,7 @@ export function createNPCs(ctx, phys, rnd) {
         ctx.onStrike?.(n)
       }
     }
-    n.y = groundAt(n.x, n.z)
+    n.y = groundAt(n.x, n.z, n.y)
     n.h.root.position.set(n.x, n.y, n.z)
     n.h.root.rotation.set(0, n.yaw, 0)
     n.cur = speed
@@ -302,7 +350,7 @@ export function createNPCs(ctx, phys, rnd) {
         if (dx * dx + dz * dz > 400) continue
         const lx = dx * c.fx + dz * c.fz,
           lz = dx * c.sx + dz * c.sz
-        if (Math.abs(lx) < 2.45 && Math.abs(lz) < 1.15 && n.y < p.y + 0.5) {
+        if (Math.abs(lx) < 2.45 && Math.abs(lz) < 1.15 && Math.abs(n.y + 0.4 - p.y) < 1) {
           hit = c
           break
         }
@@ -406,7 +454,7 @@ export function createNPCs(ctx, phys, rnd) {
     }
   }
   function spawnDriver(x, z, path) {
-    const n = spawn(path, path.type === 'col' ? z : x, { flee: true })
+    const n = spawn(path, nearestU(path, x, z), { flee: true })
     pose(path, n.u, P)
     n.off = clamp((x - P.x) * -P.dz + (z - P.z) * P.dx, -12, 12)
     n.dir = rnd() < 0.5 ? 1 : -1
@@ -456,5 +504,5 @@ export function createNPCs(ctx, phys, rnd) {
     n.windup = 0
     return 'hurt'
   }
-  return { list, update, spawnDriver, paths, ragdoll, shoot, panic, punch, setMode, isFree }
+  return { list, update, spawnDriver, paths, ragdoll, shoot, panic, punch, setMode, isFree, move }
 }

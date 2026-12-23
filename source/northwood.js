@@ -198,10 +198,13 @@ export function northwoodPhysics({ fixed, M, G }) {
   const wall = (x0, z0, x1, z1) =>
     fixed((x0 + x1) / 2, 9, (z0 + z1) / 2, abs(x1 - x0) / 2 + 1, 10, abs(z1 - z0) / 2 + 1)
   wall(NW.x0 - 1, NW.z0, NW.x0 - 1, NW.z1)
-  wall(NW.x1 + 1, NW.z0, NW.x1 + 1, NW.z1)
+  // v21: the corner towards the East Hills is open for the mountain road.
+  wall(NW.x1 + 1, NW.z0, NW.x1 + 1, NW.z1 - 14)
   wall(NW.x0, NW.z0 - 1, NW.x1, NW.z0 - 1)
   wall(NW.x0, NW.z1 + 1, BRIDGE.x - BRIDGE.half - 1, NW.z1 + 1)
-  wall(BRIDGE.x + BRIDGE.half + 1, NW.z1 + 1, NW.x1, NW.z1 + 1)
+  wall(BRIDGE.x + BRIDGE.half + 1, NW.z1 + 1, NW.x1 - 14, NW.z1 + 1)
+  // The hills go on behind the valley, but only from here eastwards.
+  fixed(95, 40, -728, 1, 60, 88)
 }
 // The town's north wall, with the gap the bridge leaves through.
 export function townNorthWall(fixed) {
@@ -209,7 +212,10 @@ export function townNorthWall(fixed) {
     a = BRIDGE.x - BRIDGE.half,
     b = BRIDGE.x + BRIDGE.half
   fixed((-270 + a) / 2, 10, z, (a + 270) / 2, 20, 2)
-  fixed((b + 250) / 2, 10, z, (250 - b) / 2, 20, 2)
+  // v21: at the corner it steps back a little, because the mountain road passes close by.
+  fixed((b + 206) / 2, 10, z, (206 - b) / 2, 20, 2)
+  fixed(206, 10, -369.5, 1, 20, 5.5)
+  fixed(226, 10, -365, 20, 20, 1)
   // The beach either side of the bridge: walls along the deck so nobody walks into the channel.
   for (const s of [-1, 1]) fixed(BRIDGE.x + s * (BRIDGE.half + 0.3), 10, (BRIDGE.z0 + BRIDGE.z1) / 2, 0.3, 20, (BRIDGE.z0 - BRIDGE.z1) / 2)
 }

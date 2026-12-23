@@ -3,6 +3,19 @@
   "file": "play/index.html",
   "releases": [
     {
+      "version": "21",
+      "date": "2026-12-23",
+      "title": "Two cities and the mountain roads",
+      "notes": [
+        "Kingsway: a big city across the Harbor Gate Bridge, with avenues, brownstones, a park and Lantern Square.",
+        "Akari: a city of bright signs over the Bay Bridges, with a great crossing, a shrine and a tower.",
+        "East Hills: five kilometres of mountain road, a tunnel, Mirror Lake, the Eagle's Nest café and Skyline Summit.",
+        "City traffic that stops at the lights, parked cars, people on the pavements and police that follow you up the mountain.",
+        "Eight new places to find, and a bigger world map.",
+        "The cities load only when you come near, so the game starts and runs as fast as before."
+      ]
+    },
+    {
       "version": "20.2",
       "date": "2026-12-23",
       "title": "Shorter view, no more black screen or red spots",

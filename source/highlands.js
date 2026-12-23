@@ -3,6 +3,7 @@ import * as T from 'three'
 import { basinMask } from './hollow.js'
 import { carve, setGround, pisteWeight, snowLine } from './snowpeak.js'
 import { nwMask, nwBank, nwShade, NW } from './northwood.js'
+import { far, near, tunnelHole } from './east.js'
 import { shapeLand, wetness, clearOf, nearest as riverNear, TRAIL_T } from './river.js'
 const { sin, cos, abs, max, min, sqrt, PI } = Math
 export const start = -217,
@@ -144,7 +145,9 @@ function vegetation() {
   rockMap.anisotropy = 4
   return rockMap
 }
-function land(scene, x0, x1, z0, z1, spacing, west) {
+// v21: `east` holds the heights of the East Hills with the mountain roads cut in (east.js). It covers
+// the last columns of the grid; the rest is still worked out here.
+function land(scene, x0, x1, z0, z1, spacing, west, east = null) {
   const nx = Math.ceil((x1 - x0) / spacing),
     nz = Math.ceil((z1 - z0) / spacing)
   const geo = new T.PlaneGeometry(x1 - x0, z1 - z0, nx, nz)
@@ -154,6 +157,11 @@ function land(scene, x0, x1, z0, z1, spacing, west) {
   for (let j = 0; j < pos.count; j++) {
     let x = pos.getX(j),
       z = pos.getZ(j)
+    const col = j % (nx + 1) - (east ? nx + 1 - east.nx : 0)
+    if (east && col >= 0) {
+      pos.setY(j, east.corner(col, Math.floor(j / (nx + 1))))
+      continue
+    }
     const border = min(x - x0, x1 - x, z - z0, z1 - z)
     pos.setY(j, min(landscape(x, z, west), border * 1.2 - 6))
   }
@@ -208,8 +216,11 @@ function land(scene, x0, x1, z0, z1, spacing, west) {
     for (let i0 = 0; i0 < nx; i0 += TILE) {
       const i1 = Math.min(nx, i0 + TILE),
         j1 = Math.min(nz, j0 + TILE)
-      const fine = new T.Mesh(tileGeometry(geo, nx, i0, i1, j0, j1, 1), mat),
-        coarse = new T.Mesh(tileGeometry(geo, nx, i0, i1, j0, j1, 4), mat)
+      const open = east ? { hit: 0 } : null,
+        full = tileGeometry(geo, nx, i0, i1, j0, j1, 1, open)
+      // A tile with a tunnel mouth in it keeps its full mesh far away too, or the hole would close.
+      const fine = new T.Mesh(full, mat),
+        coarse = new T.Mesh(open && open.hit ? full : tileGeometry(geo, nx, i0, i1, j0, j1, 4), mat)
       scene.add(fine, coarse)
       terrainTiles.push([fine, coarse])
     }
@@ -220,7 +231,22 @@ const TILE = 32
 export const terrainTiles = []
 // One tile of a PlaneGeometry grid (row length nx + 1), every `step`th vertex, with a skirt
 // hanging 7 m down its edges so tiles of different detail never show a crack between them.
-export function tileGeometry(src, nx, i0, i1, j0, j1, step) {
+// Does any part of this triangle lie inside the tunnel?
+function holed(p, [a, b, c]) {
+  a *= 3
+  b *= 3
+  c *= 3
+  for (let i = 0; i <= 5; i++)
+    for (let j = 0; i + j <= 5; j++) {
+      const u = i / 5,
+        v = j / 5,
+        w = 1 - u - v
+      if (tunnelHole(p[a] * w + p[b] * u + p[c] * v, p[a + 1] * w + p[b + 1] * u + p[c + 1] * v, p[a + 2] * w + p[b + 2] * u + p[c + 2] * v)) return true
+    }
+  return false
+}
+// `open` asks for holes where the tunnel comes out of the mountain, and counts the triangles left out.
+export function tileGeometry(src, nx, i0, i1, j0, j1, step, open = null) {
   const steps = (a, b) => {
     const out = []
     for (let k = a; k < b; k += step) out.push(k)
@@ -250,7 +276,12 @@ export function tileGeometry(src, nx, i0, i1, j0, j1, step) {
         b = at(x, z + 1),
         c = at(x + 1, z + 1),
         d = at(x + 1, z)
-      index.push(a, b, d, b, c, d)
+      for (const t of [
+        [a, b, d],
+        [b, c, d],
+      ])
+        if (open && holed(data[0], t)) open.hit++
+        else index.push(...t)
     }
   // Skirts, both windings so they show from either side.
   const edge = (list) => {
@@ -277,8 +308,8 @@ export function buildHighlands(ctx) {
   const { scene, at, face, road, grass, plain, line, B, rock, tree, lamp, solids } = ctx
   const hills = [
     land(scene, -1180, -228, -416, 316, 3.05, true),
-    land(scene, -496, 974, -815, -359, 5, false),
-    land(scene, 299, 944, -453, 267, 3.9, false),
+    land(scene, -496, 974, -815, -359, 5, false, far),
+    land(scene, 299, 944, -453, 267, 3.9, false, near),
   ]
   // Road ribbons share vertices with the stone shoulder and lane markings.
   const point = (t, z, h) => [gate(t), h, bend(t) + z]

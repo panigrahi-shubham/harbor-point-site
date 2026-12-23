@@ -9,8 +9,10 @@ import { NW, ROAD_LINES, BRIDGE, ZIP } from './northwood.js'
 import { rallyCourse } from './rally.js'
 import { lakePoint, SAMPLES as RIVER, trailLine } from './river.js'
 import { along, LENGTH, LIFT } from './snowpeak.js'
+import { drawEast } from './eastmap.js'
+import { landAt } from './east.js'
 
-const MAP = { x0: -1840, z0: -680, width: 2210, height: 900 }
+const MAP = { x0: -1840, z0: -680, width: 2820, height: 1200 }
 const CSS = `
 #bigmap{position:fixed;inset:0;z-index:40;display:none;overflow:hidden;color:#e9eee6;font:13px/1.45 Inter,ui-sans-serif,system-ui,sans-serif;background:#07151a;isolation:isolate}
 #bigmap.open{display:block}
@@ -111,9 +113,9 @@ function strokePath(g, pts, color, width, dash = []) {
 }
 function drawAtlas(g, shore, streets, rows) {
   // Ocean depth bands and soft coastal shelf.
-  const sea = g.createLinearGradient(-500, -450, 420, 240)
+  const sea = g.createLinearGradient(-500, -450, 620, 440)
   sea.addColorStop(0, '#204f5c'); sea.addColorStop(.48, '#174653'); sea.addColorStop(1, '#103b49')
-  g.fillStyle = sea; g.fillRect(-1860, -700, 2250, 1000)
+  g.fillStyle = sea; g.fillRect(-1860, -700, 2860, 1300)
   for (let n = 0; n < 7; n++) {
     g.beginPath()
     const y = -500 + n * 90
@@ -122,7 +124,7 @@ function drawAtlas(g, shore, streets, rows) {
   }
   // Subtle sea-floor striation, deliberately low contrast beneath the fog layer.
   g.globalAlpha = .17
-  for (let n = 0; n < 36; n++) {
+  for (let n = 0; n < 46; n++) {
     const x = -1190 + n * 48
     g.beginPath(); g.moveTo(x, -465); g.bezierCurveTo(x - 80, -230, x + 130, 20, x + 20, 230)
     g.strokeStyle = n % 2 ? '#a5c6bd' : '#0b2e3b'; g.lineWidth = 1; g.stroke()
@@ -231,10 +233,18 @@ function drawAtlas(g, shore, streets, rows) {
   strokePath(g, [[BRIDGE.x, BRIDGE.z0], [BRIDGE.x, BRIDGE.z1]], '#203b3d', 12)
   strokePath(g, [[BRIDGE.x, BRIDGE.z0], [BRIDGE.x, BRIDGE.z1]], '#d7c99c', 7)
 
+  // v21: the cities and the mountain roads across the water.
+  drawEast(g)
+  for (let n = 0; n < 230; n++) {
+    const x = 310 + hash2(n, 411) * 620, z = -560 + hash2(n, 519) * 780
+    if (hash2(n, 77) < .8 && landAt(x, z) > 2 && Math.hypot(x - 540, z + 92) > 62) drawTree(g, x, z, 3.6, n % 5 === 0 ? 1 : 0)
+  }
+  drawEast(g, { roadsOnly: true })
+
   // Subtle land texture, then a crisp atlas border around key areas.
   g.globalAlpha = .1
-  for (let n = 0; n < 1450; n++) {
-    const x = -1140 + hash2(n, 93) * 1650, z = -630 + hash2(n, 151) * 820
+  for (let n = 0; n < 2000; n++) {
+    const x = -1140 + hash2(n, 93) * 2100, z = -630 + hash2(n, 151) * 1130
     g.fillStyle = n % 2 ? '#e0d6a3' : '#071e1c'; g.fillRect(x, z, 1.3, 1.3)
   }
   g.globalAlpha = 1
@@ -248,11 +258,11 @@ export function createBigMap({ shore, streets, rows }) {
   const root = document.createElement('div')
   root.id = 'bigmap'
   root.innerHTML = `<canvas aria-label="Harbor Point world atlas"></canvas>
-    <div class="topbar"><div class="crest">H</div><div><div class="eyebrow">The coastal county · survey atlas</div><div class="maptitle">Harbor Point</div><div class="subtitle">World map&nbsp; / &nbsp;Northwood edition</div></div></div>
+    <div class="topbar"><div class="crest">H</div><div><div class="eyebrow">The coastal county · survey atlas</div><div class="maptitle">Harbor Point</div><div class="subtitle">World map&nbsp; / &nbsp;Two cities edition</div></div></div>
     <div class="scale">Cartographic survey · 1 grid = 100 m</div>
     <div class="compass"><span>N</span></div>
-    <div class="side"><h2>World atlas</h2><div class="side-kicker">Explore the coast, highlands &amp; valley</div>
-      <div class="progress-card"><div class="progress-head"><strong class="percent">0%</strong><span>World explored</span></div><div class="progress-track"><div class="progress-fill"></div></div><div class="progress-meta"><span class="places">0 / 12 places found</span><span class="area">0% mapped</span></div></div>
+    <div class="side"><h2>World atlas</h2><div class="side-kicker">Explore the coast, highlands &amp; cities</div>
+      <div class="progress-card"><div class="progress-head"><strong class="percent">0%</strong><span>World explored</span></div><div class="progress-track"><div class="progress-fill"></div></div><div class="progress-meta"><span class="places">0 / 20 places found</span><span class="area">0% mapped</span></div></div>
       <div class="section-title">Discoveries</div><ul></ul>
       <div class="section-title">Map legend</div><div class="legend"><div class="legend-item"><i class="swatch road"></i>Major roads</div><div class="legend-item"><i class="swatch trail"></i>Trails</div><div class="legend-item"><i class="swatch water"></i>Rivers &amp; lakes</div><div class="legend-item"><i class="swatch forest"></i>Woodland</div><div class="legend-item"><i class="swatch snow"></i>Alpine terrain</div></div>
     </div>
@@ -260,7 +270,7 @@ export function createBigMap({ shore, streets, rows }) {
     <button class="close">Close atlas&nbsp; · &nbsp;N</button><div class="help">Drag to pan&nbsp; · &nbsp;Scroll to zoom&nbsp; · &nbsp;Esc to close</div>`
   document.body.append(root)
   const canvas = root.querySelector('canvas'), k = canvas.getContext('2d')
-  const RES = 2
+  const RES = 1.6
   const world = document.createElement('canvas')
   world.width = MAP.width * RES; world.height = MAP.height * RES
   {
@@ -331,8 +341,8 @@ export function createBigMap({ shore, streets, rows }) {
       const revealed = (x, z) => mapSeen(f, save.regions, x, z)
       // Coordinate graticule and subtle map labels.
       k.strokeStyle = '#e4e2ca13'; k.lineWidth = 1 / s
-      for (let x = -1800; x <= 400; x += 100) { k.beginPath(); k.moveTo(x, -680); k.lineTo(x, 220); k.stroke() }
-      for (let z = -600; z <= 200; z += 100) { k.beginPath(); k.moveTo(-1840, z); k.lineTo(370, z); k.stroke() }
+      for (let x = -1800; x <= 980; x += 100) { k.beginPath(); k.moveTo(x, -680); k.lineTo(x, 520); k.stroke() }
+      for (let z = -600; z <= 500; z += 100) { k.beginPath(); k.moveTo(-1840, z); k.lineTo(980, z); k.stroke() }
       k.textAlign = 'center'
       for (const [name, x, z, size] of LABELS) {
         if (!revealed(x, z)) continue

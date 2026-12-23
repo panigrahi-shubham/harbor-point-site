@@ -304,7 +304,7 @@ export function createEnvironment(ctx) {
     keyDir = new T.Vector3(),
     lastShadow = new T.Vector3()
   let shadowClock = 0
-  const target = sun.target.position.clone()
+  const target = sun.target.position // v21: the game moves it, so that the shadows follow the player
   const snowy = ctx.snowy.map(([m, k]) => [m, k, m.color.clone()])
 
   function setWeather(name) {

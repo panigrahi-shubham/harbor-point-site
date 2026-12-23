@@ -28,13 +28,14 @@ export function drive(b, input, dt, phys) {
     let a = 0
     if (ay > 0) a = vf < max ? (15 * (1 - Math.max(0, vf) / (max * 1.15)) + 3) * ay * (power > 0 ? 1 : 0) * (input.accel ?? 1) : 0
     else if (ay < 0) a = (vf > 0.8 ? -26 : vf > -11 * Math.min(1, (input.limit ?? 1) * 1.6) ? -9 * (power > 0 ? 1 : 0) : 0) * -ay
-    else a = -Math.sign(vf) * Math.min(Math.abs(vf), 2.2)
+    // Rolling to a stop. At walking pace the brake holds the car, also on a mountain road.
+    else a = Math.abs(vf) < 1.2 ? -vf * Math.min(1, 9 * dt) / dt : -Math.sign(vf) * 2.2
     if (input.hand) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, 9)
     v.x += fwd.x * a * dt
     v.y += fwd.y * a * dt
     v.z += fwd.z * a * dt
     const grip = input.hand ? 1.4 : 8.5
-    const k = Math.min(1, grip * dt)
+    const k = Math.min(1, (ay === 0 && !input.hand && Math.abs(vf) < 1.5 ? 30 : grip) * dt)
     v.x -= side.x * vs * k
     v.z -= side.z * vs * k
     // Steering turns faster at low speed and gently at high speed.

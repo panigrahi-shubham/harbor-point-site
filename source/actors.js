@@ -1,6 +1,7 @@
 // Armed people on foot: police officers, gang members and guards. They walk towards the
 // player, take cover behind nothing in particular, and shoot when they have a clear view.
 import * as T from 'three'
+import { inEast, groundAt, NONE } from './east.js'
 import { makeHuman, animate } from './people.js'
 import { G } from './physics.js'
 import { capsule } from './arsenal.js'
@@ -23,11 +24,17 @@ export function gunFor(h) {
   return g
 }
 
+// v21: the ground is not flat everywhere any more. y: where the feet were.
+function footing(x, z, y) {
+  if (!inEast(x, z)) return 0.17
+  const h = groundAt(x, z, y + 1.2)
+  return h === NONE ? 0.17 : h
+}
 export function createActors({ scene, phys }) {
   const list = []
   const eye = new T.Vector3(),
     at = new T.Vector3()
-  function spawn({ x, z, team, look, hp = 60, hostile = false, accuracy = 0.5, damage = 7, rate = 0.7, range = 34, yaw = 0 }) {
+  function spawn({ x, z, team, look, hp = 60, hostile = false, accuracy = 0.5, damage = 7, rate = 0.7, range = 34, yaw = 0, y = 3 }) {
     const h = makeHuman(LOOKS[look || team] || LOOKS.gang)
     gunFor(h)
     scene.add(h.root)
@@ -43,7 +50,7 @@ export function createActors({ scene, phys }) {
       range,
       x,
       z,
-      y: 0.17,
+      y: footing(x, z, y),
       yaw,
       mode: 'idle',
       cool: Math.random() * rate,
@@ -80,9 +87,9 @@ export function createActors({ scene, phys }) {
     for (const a of [...list]) if (!team || a.team === team) remove(a)
   }
   // Can a walk from (x, z) one step along (dx, dz) go ahead without hitting a wall?
-  function free(x, z, dx, dz) {
-    eye.set(x, 0.9, z)
-    at.set(x + dx * 1.2, 0.9, z + dz * 1.2)
+  function free(x, z, dx, dz, y) {
+    eye.set(x, y + 0.73, z)
+    at.set(x + dx * 1.2, y + 0.73, z + dz * 1.2)
     return !phys.rayHit(eye, at, G.STATIC)
   }
 
@@ -152,13 +159,13 @@ export function createActors({ scene, phys }) {
         }
       }
       if (want) {
-        if (!free(a.x, a.z, mx, mz)) {
+        if (!free(a.x, a.z, mx, mz, a.y)) {
           // Try to step around the wall.
           const c = Math.cos(1.1 * a.side),
             sn = Math.sin(1.1 * a.side)
           const rx = mx * c - mz * sn,
             rz = mx * sn + mz * c
-          if (free(a.x, a.z, rx, rz)) {
+          if (free(a.x, a.z, rx, rz, a.y)) {
             mx = rx
             mz = rz
           } else {
@@ -175,6 +182,7 @@ export function createActors({ scene, phys }) {
       dy = Math.atan2(Math.sin(dy), Math.cos(dy))
       a.yaw += dy * Math.min(1, dt * 8)
       a.h.root.rotation.set(0, a.yaw, 0)
+      a.y = footing(a.x, a.z, a.y)
       a.h.root.position.set(a.x, a.y, a.z)
       animate(a.h, dt, a.speed, {})
       const aiming = engaged && a.los && !a.leaving && (a.hostile || d < 6)

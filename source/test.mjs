@@ -559,8 +559,8 @@ console.log('Turf wars, radio and the Snowcap story passed.')
   assert.ok(back.seenAt(0, -100) && !back.seenAt(-600, -60))
   assert.ok(back.explored() > 0 && back.explored() < 0.2)
   const places = E.placesList()
-  assert.equal(places.length, 12)
-  assert.equal(new Set(places.map((p) => p.id)).size, 12)
+  assert.equal(places.length, 20)
+  assert.equal(new Set(places.map((p) => p.id)).size, 20)
   const s = Save.fresh()
   s.cash = 0
   assert.equal(E.placeAt(s.found, places[0].x, places[0].z).id, places[0].id)
@@ -569,11 +569,11 @@ console.log('Turf wars, radio and the Snowcap story passed.')
   assert.equal(E.placeAt(s.found, places[0].x, places[0].z), null)
   for (const p of places.slice(1, -1)) E.findPlace(s, p.id)
   assert.equal(E.findPlace(s, places.at(-1).id), E.FIND_REWARD + E.ALL_FOUND_BONUS)
-  assert.equal(s.cash, 12 * E.FIND_REWARD + E.ALL_FOUND_BONUS)
+  assert.equal(s.cash, 20 * E.FIND_REWARD + E.ALL_FOUND_BONUS)
   // Saves keep the map; old saves and junk load as an empty map.
   const kept = Save.load({ getItem: () => JSON.stringify({ ...s, seen: fog.encode() }) })
   assert.equal(kept.seen, fog.encode())
-  assert.equal(Object.keys(kept.found).length, 12)
+  assert.equal(Object.keys(kept.found).length, 20)
   const old = Save.load({ getItem: () => JSON.stringify({ cash: 5, turf: {} }) })
   assert.equal(old.seen, '')
   assert.deepEqual(old.found, {})
@@ -1049,10 +1049,13 @@ console.log('Amberveld passed.')
   assert.equal(regionAt(-1560, -90).id, 'amberveld')
   assert.equal(regionAt(0, -560).id, 'northwood')
   assert.equal(regionAt(0, 0), null)
+  assert.equal(regionAt(300, 360).id, 'kingsway')
+  assert.equal(regionAt(700, 400).id, 'akari')
+  assert.equal(regionAt(716, -314).id, 'easthills')
   assert.equal(mapSeen(fogA, {}, -1560, -90), false)
   assert.equal(mapSeen(fogA, { amberveld: 1 }, -1560, -90), true)
-  fogA.reveal(300, 150)
-  assert.equal(mapSeen(fogA, {}, 340, 200), true, 'sea beyond explored grid edge shows')
+  fogA.reveal(250, 150)
+  assert.equal(mapSeen(fogA, {}, 250, 205), true, 'sea beyond explored grid edge shows')
   // Saves keep the new fields, and old saves load without them.
   const mem = new Map()
   const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) }
@@ -1093,3 +1096,60 @@ console.log('Amberveld passed.')
   for (const [x, z] of [ZIP.a, ZIP.b]) assert.ok(x > nw.x0 + 5 && x < nw.x1 - 5 && z > nw.z0 + 5 && z < nw.z1 - 5)
 }
 console.log('v20 atlas regions, rally, zipline and lighthouse passed.')
+
+// ---------- v21: Kingsway, Akari and the East Hills ----------
+{
+  const E = await import('./east.js')
+  const { EAST_PLACES, eastName } = await import('./eastmap.js')
+  const { regionAt } = await import('./explore.js')
+  const { buildRoads } = await import('./roads.js')
+  const { readdirSync, statSync } = await import('node:fs')
+  const BOTH = G.GROUND | G.STATIC
+  // Every road is solid at its own height, and nothing stands on it.
+  let rows = 0
+  for (const [id, way] of Object.entries(E.WAYS))
+    for (const [x, z, y] of way) {
+      if (!E.pastBridges(x, z)) continue
+      const g = phys.groundBelow(x, y + 1.5, z, 4, BOTH)
+      assert.ok(g !== null && Math.abs(g - y) < 0.45, id + ' at ' + x.toFixed(0) + ',' + z.toFixed(0) + ' is ' + g + ', not ' + y)
+      rows++
+    }
+  assert.ok(rows > 800, 'only ' + rows + ' road points')
+  // The tunnel is open below and the mountain is whole above it.
+  const mid = E.WAYS.tunnel[Math.floor(E.WAYS.tunnel.length / 2)]
+  assert.ok(E.landAt(mid[0], mid[1]) > mid[2] + 6)
+  assert.ok(Math.abs(E.groundAt(mid[0], mid[1], mid[2] + 2) - mid[2]) < 0.45)
+  // One network: from the church square to both cities and the top.
+  const roads = buildRoads()
+  const home = roads.nearest(-30, 20)
+  for (const [x, z] of [[287, 361], [690, 395], [E.SUMMIT.x, E.SUMMIT.z], [E.CAFE.x, E.CAFE.z]]) {
+    const there = roads.nearest(x, z)
+    assert.ok(Math.hypot(there.x - x, there.z - z) < 45, 'no road near ' + x + ',' + z)
+    assert.ok(roads.path(home, there), 'no way to ' + x + ',' + z)
+    assert.ok(roads.path(there, home), 'no way back from ' + x + ',' + z)
+  }
+  // The lights never show green to both streets, and give each one its turn.
+  const turns = [0, 0]
+  for (let t = 0; t < E.CYCLE; t += 0.25) {
+    const a = E.light(t, 0, 0),
+      b = E.light(t, 0, 1)
+    assert.ok(a === 0 || b === 0, 'two greens at ' + t)
+    turns[0] += a === 2
+    turns[1] += b === 2
+  }
+  assert.ok(turns[0] > 20 && turns[1] > 20)
+  // The new places can be stood on, and are named and mapped.
+  for (const p of EAST_PLACES) {
+    const top = phys.groundBelow(p.x, 130, p.z, 140, BOTH)
+    assert.ok(top !== null && top > 0, p.id + ' has no ground')
+    assert.ok(eastName({ x: p.x, y: top, z: p.z }), p.id + ' has no name')
+  }
+  assert.equal(eastName({ x: 0, y: 0, z: 0 }), '')
+  assert.equal(eastName({ x: 18, y: 0, z: -560 }), '')
+  assert.equal(regionAt(E.SUMMIT.x, E.SUMMIT.z).id, 'easthills')
+  // What the page loads for each area is there, and stays small.
+  const files = readdirSync('assets/areas')
+  for (const f of ['kingsway.bin', 'akari.bin', 'links.bin', 'hills.bin', 'signs.webp', 'boards.webp', 'spill.webp']) assert.ok(files.includes(f), f + ' is missing')
+  assert.ok(files.reduce((n, f) => n + statSync('assets/areas/' + f).size, 0) < 3e6)
+}
+console.log('v21 cities and mountain roads passed.')

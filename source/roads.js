@@ -3,6 +3,7 @@
 import { gate, bend, length as passLength } from './highlands.js'
 import { MAIN, MAIN_Z, CROSS, LANE } from './hollow.js'
 import { graphLines } from './northwood.js'
+import { NODES, EDGES, JOINS } from './east.js'
 
 export const STREETS = [-198, -148, -95, -42, 18, 73, 128, 184]
 export const ROWS = [-13, -55, -96, -137, -193, -246]
@@ -98,6 +99,27 @@ export function buildRoads() {
   const loopNodes = loop.slice(0, -1).map(([x, z]) => node(x, z, 'northwood'))
   chain([...loopNodes, loopNodes[0]])
   link(spurNodes[spurNodes.length - 1], loopNodes[0])
+
+  // v21: the bridges, the mountain roads and the streets of both cities. These nodes know their height.
+  const old = nodes.length
+  const east = NODES.map(({ x, z, tag, y }) => {
+    const n = { i: nodes.length, x, z, tag, y, links: [] }
+    nodes.push(n)
+    return n
+  })
+  for (const [a, b] of EDGES) link(east[a], east[b])
+  for (const [k, x, z] of JOINS) {
+    let best = null,
+      bd = Infinity
+    for (let i = 0; i < old; i++) {
+      const d = Math.hypot(nodes[i].x - x, nodes[i].z - z)
+      if (d < bd) {
+        bd = d
+        best = nodes[i]
+      }
+    }
+    link(east[k], best)
+  }
 
   function nearest(x, z, filter = null) {
     let best = null,

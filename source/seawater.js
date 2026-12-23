@@ -14,6 +14,7 @@
 //    the shore, and a Kelvin wake (two spreading arms and propwash) behind every moving boat.
 import * as T from 'three'
 import { NW } from './northwood.js'
+import { SHORES, landAt } from './east.js'
 import { HAZE_START, HAZE_END } from './haze.js'
 
 export const SEA = -0.32
@@ -21,6 +22,8 @@ export const SEA = -0.32
 export const LAKE_BOX = { x0: -700, x1: -440, z0: -400, z1: 120, cell: 2 }
 // The town's sea: depth grows with distance from the beach outline (town.js island()).
 export const TOWN_BOX = { x0: -330, x1: 380, z0: -420, z1: 200, cell: 2.5 }
+// v21: the water round Kingsway, Akari and the East Hills.
+export const EAST_BOX = { x0: 40, x1: 1015, z0: -860, z1: 640, cell: 3 }
 // Swell: [wavelength m, amplitude m, direction degrees]. Peaked waves: h = A (2 e^(sin θ - 1) - 0.931).
 const WAVES = [
   [41, 0.26, 200],
@@ -161,20 +164,23 @@ function crossings(pts, z) {
 }
 // Distance offshore -> depth: a gentle sandy shelf, then dropping off.
 const shelf = (d) => Math.min(40, d * 0.075 + Math.max(0, d - 40) * 0.25)
-function bakeTown(pts) {
-  const B = TOWN_BOX
+// How far each cell of the box lies from land, and from that its depth.
+function bakeShore(B, outlines, deeper = null) {
   const nx = Math.round((B.x1 - B.x0) / B.cell),
     nz = Math.round((B.z1 - B.z0) / B.cell)
   const dist = new Float32Array(nx * nz)
   const BIG = 1e6
   // Row by row: find where the outline crosses the row once, then fill between the crossings.
   for (let j = 0; j < nz; j++) {
-    const xs = crossings(pts, B.z0 + (j + 0.5) * B.cell)
-    let k = 0
-    for (let i = 0; i < nx; i++) {
-      const x = B.x0 + (i + 0.5) * B.cell
-      while (k < xs.length && xs[k] <= x) k++
-      dist[j * nx + i] = (xs.length - k) % 2 ? 0 : BIG
+    dist.fill(BIG, j * nx, j * nx + nx)
+    for (const pts of outlines) {
+      const xs = crossings(pts, B.z0 + (j + 0.5) * B.cell)
+      let k = 0
+      for (let i = 0; i < nx; i++) {
+        const x = B.x0 + (i + 0.5) * B.cell
+        while (k < xs.length && xs[k] <= x) k++
+        if ((xs.length - k) % 2) dist[j * nx + i] = 0
+      }
     }
   }
   // Two-pass chamfer distance (in cells) from the land.
@@ -206,7 +212,8 @@ function bakeTown(pts) {
   const data = new Uint8Array(nx * nz * 4)
   for (let k = 0; k < nx * nz; k++) {
     // The land edge itself is half a cell in; the sand runs a little under the water line.
-    depth[k] = pts.length ? shelf(Math.max(0, dist[k] * B.cell - 1)) : 40
+    depth[k] = dist[k] < BIG ? shelf(Math.max(0, dist[k] * B.cell - 1)) : 40
+    if (deeper) depth[k] = deeper(B.x0 + ((k % nx) + 0.5) * B.cell, B.z0 + (Math.floor(k / nx) + 0.5) * B.cell, dist[k] * B.cell, depth[k])
     data[k * 4] = Math.round(Math.sqrt(depth[k] / 40) * 255) // sqrt: fine steps in the shallows
     data[k * 4 + 3] = 255
   }
@@ -246,8 +253,8 @@ function bakeLake(ground) {
 // ---------- Shaders ----------
 const COMMON = /* glsl */ `
 uniform float uTime, uWind, uSwell;
-uniform vec4 uLakeBox, uTownBox, uIsleBox; // x0, z0, 1/w, 1/d
-uniform sampler2D uLakeDepth, uTownDepth, uIsleDepth;
+uniform vec4 uLakeBox, uTownBox, uIsleBox, uEastBox; // x0, z0, 1/w, 1/d
+uniform sampler2D uLakeDepth, uTownDepth, uIsleDepth, uEastDepth;
 #define NW ${WAVES.length}
 const vec4 WAVE[NW] = vec4[NW](${W.map((w) => `vec4(${w.dx.toFixed(5)},${w.dz.toFixed(5)},${w.k.toFixed(5)},${w.w.toFixed(5)})`).join(',')});
 const float AMP[NW] = float[NW](${W.map((w) => w.A.toFixed(4)).join(',')});
@@ -265,6 +272,8 @@ float depthAt(vec2 p){
   if(p.x>${(NW.x0 - 46).toFixed(1)}&&p.x<${(NW.x1 + 46).toFixed(1)}&&p.y<${(NW.z1 + 2).toFixed(1)}&&p.y>${(NW.z0 - 60).toFixed(1)}) return 0.;
   if(inLake(p)>.5) return texture2D(uLakeDepth,lakeUV(p)).r*16.;
   if(inIsle(p)>.5){float r=texture2D(uIsleDepth,isleUV(p)).r;return max(0.,r*r*40.+(noise(p*.27)-.5)*.12);}
+  vec2 v=(p-uEastBox.xy)*uEastBox.zw;
+  if(v.x>0.&&v.x<1.&&v.y>0.&&v.y<1.){float r=texture2D(uEastDepth,v).r;return max(0.,r*r*40.+(noise(p*.27)-.5)*.12);}
   vec2 u=(p-uTownBox.xy)*uTownBox.zw;
   if(u.x<0.||u.x>1.||u.y<0.||u.y>1.) return 40.;
   // A little noise so the shelf's edge isn't a smooth curve.
@@ -450,8 +459,18 @@ export function createSeaWater({ scene, ground, shore = [], isle = null }) {
   const lakeData = bakeLake(ground)
   const isleData = isle ? isleTexture(isle) : null
   const IB = isle ? isle.box : { x0: 1e6, x1: 1e6 + 1, z0: 1e6, z1: 1e6 + 1, cell: 1 }
-  const townData = bakeTown(shore)
+  const townData = bakeShore(TOWN_BOX, shore.length ? [shore] : [])
   const TB = TOWN_BOX
+  // The quays of both islands go down steeply; the hills run on under the water as they are.
+  const EB = EAST_BOX
+  const eastData = bakeShore(EB, SHORES, (x, z, d) => {
+    const quay = d < 1 ? 0 : Math.min(40, 1.6 + d * 0.3)
+    let h = Math.min(quay, Math.max(0, SEA - Math.max(-41, landAt(x, z))))
+    // The town's beach, fading out towards the edge of its own picture.
+    const edge = Math.min(TB.x1 - x, z - TB.z0, TB.z1 - z)
+    if (edge > 0) h = Math.min(h, townData.depth[Math.floor((z - TB.z0) / TB.cell) * townData.nx + Math.floor((x - TB.x0) / TB.cell)] + Math.max(0, 40 - edge * 0.5))
+    return h
+  })
   const B = LAKE_BOX
   const time = { value: 0 }
   const trail = Array.from({ length: TRAIL * BOATS }, () => new T.Vector4(0, 0, -1, 0))
@@ -468,6 +487,8 @@ export function createSeaWater({ scene, ground, shore = [], isle = null }) {
     uTownDepth: { value: townData.tex },
     uIsleBox: { value: new T.Vector4(IB.x0, IB.z0, 1 / (IB.x1 - IB.x0), 1 / (IB.z1 - IB.z0)) },
     uIsleDepth: { value: isleData || townData.tex },
+    uEastBox: { value: new T.Vector4(EB.x0, EB.z0, 1 / (EB.x1 - EB.x0), 1 / (EB.z1 - EB.z0)) },
+    uEastDepth: { value: eastData.tex },
     uAtlas: { value: surfaceAtlas() },
     uTrail: { value: trail },
     uBoat: { value: boatU },
@@ -500,6 +521,7 @@ export function createSeaWater({ scene, ground, shore = [], isle = null }) {
         j = Math.min(lakeData.nz - 1, Math.max(0, Math.floor((z - B.z0) / B.cell)))
       return lakeData.depth[j * lakeData.nx + i]
     }
+    if (x > EB.x0 && x < EB.x1 && z > EB.z0 && z < EB.z1) return eastData.depth[Math.floor((z - EB.z0) / EB.cell) * eastData.nx + Math.floor((x - EB.x0) / EB.cell)]
     if (x >= TB.x0 && x <= TB.x1 && z >= TB.z0 && z <= TB.z1) {
       const i = Math.min(townData.nx - 1, Math.floor((x - TB.x0) / TB.cell)),
         j = Math.min(townData.nz - 1, Math.floor((z - TB.z0) / TB.cell))

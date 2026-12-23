@@ -6,6 +6,9 @@ set -e
 build=$1; version=$2; title=$3; shift 3
 cd "$(dirname "$0")"
 cp "$build" play/index.html
+# The lands across the water are loaded by the page when the player comes near.
+mkdir -p play/areas
+cp source/assets/areas/* play/areas/
 python3 - "$version" "$title" "$@" <<'PY'
 import json, sys, datetime
 v, t, notes = sys.argv[1], sys.argv[2], sys.argv[3:]
@@ -14,4 +17,4 @@ d['releases'] = [r for r in d['releases'] if r['version'] != v]
 d['releases'].insert(0, {"version": v, "date": datetime.date.today().isoformat(), "title": t, "notes": notes})
 json.dump(d, open('releases.json', 'w'), indent=2, ensure_ascii=False)
 PY
-echo "Version $version is in play/index.html and releases.json. Commit, then run: git push origin main main:gh-pages"
+echo "Version $version is in play/index.html, play/areas and releases.json. Commit, then run: git push origin main main:gh-pages"

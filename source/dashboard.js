@@ -3,6 +3,7 @@ import { bend } from './highlands.js'
 import { MAIN, MAIN_Z, CROSS, LANE, NAME, basinE } from './hollow.js'
 import { along, LENGTH, LIFT, NAME as PEAK } from './snowpeak.js'
 import * as T from 'three'
+import { drawEast, eastNear, eastName } from './eastmap.js'
 import { ringPoint, POND, kopjes, layout, CAUSEWAY } from './savanna.js'
 import { NW, ROAD_LINES, BRIDGE } from './northwood.js'
 import { SAMPLES as RIVER, lakePoint, trailLine, CAMP } from './river.js'
@@ -201,6 +202,7 @@ export function dashboard({ $, shore, streets, rows }) {
     k.scale(1.94, 1.94)
     k.translate(-x, -z)
     drawWorld(k, shore, streets, rows)
+    if (eastNear(x, z, 95)) drawEast(k, { edge: '#1a2c33', road: '#d8cfae', street: '#9fb0b2' })
     for (let car of cars) {
       const { x: cx, z: cz } = car.body.position
       if (Math.hypot(x - cx, z - cz) > 95) continue
@@ -335,7 +337,8 @@ export function dashboard({ $, shore, streets, rows }) {
                       : '')
     }
     const district =
-      p.x < -1310
+      eastName(p) ||
+      (p.x < -1310
         ? 'Amberveld'
         : p.z < -380 && p.x > -260 && p.x < 260
           ? 'Northwood'
@@ -355,7 +358,7 @@ export function dashboard({ $, shore, streets, rows }) {
                 ? 'East Pier'
                 : p.z < -95
                   ? 'Old Town'
-                  : 'Harbor Heights'
+                  : 'Harbor Heights')
     const name = inGame ? district : 'Harbor Point'
     if ($('#district').textContent !== name) $('#district').textContent = name
     $('#sub').textContent = inGame ? (car ? (J.car.bike === 'cycle' ? 'Cycling' : J.car.bike ? 'Riding' : 'Driving') : J.boat ? 'Boating' : J.ski ? (J.ski.phase === 'lift' ? 'Chairlift' : J.ski.phase === 'zip' ? 'Zipline' : 'Skiing') : J.inWater ? 'Swimming' : 'On foot') : 'Free roam'

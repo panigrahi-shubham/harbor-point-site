@@ -150,6 +150,8 @@ export function createHeli(scene) {
       ty = max(p.y, 0) + ALTITUDE
       if (h.mode === 'arrive' && hypot(h.x - tx, h.z - tz) < 30) h.mode = 'chase'
     }
+    // Above the towers and hills under it and just ahead.
+    if (s.tops) for (const u of [0, 1, 2]) ty = max(ty, s.tops(h.x + h.vx * u, h.z + h.vz * u) + 11)
     const fast = h.mode === 'arrive' ? 34 : 22
     const dx = tx - h.x,
       dz = tz - h.z,

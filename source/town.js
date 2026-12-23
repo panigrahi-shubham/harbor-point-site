@@ -1030,18 +1030,21 @@ for (let i = 0; i < 120; i++) {
   if (x > -207 && z < -249) continue // v16: the Docklands yards are paved
   tree(x, x < -200 && Math.abs(z + 96) < 9 ? -107 : z, size)
 }
-for (let [x, z, w, d] of [
+for (let [x, z, w, d, gone] of [
   [-155, -729, 317, 133],
-  [707, -294, 247, 126],
+  [707, -294, 247, 126, 'east'],
   [-653, 541, 213, 128],
-  [326, 660, 367, 151],
+  [326, 660, 367, 151, 'east'],
 ]) {
-  inst(orb, p(x, -9, z), new T.Quaternion(), w, 16, d, 0xc2b87b)
-  inst(orb, p(x, -10, z), new T.Quaternion(), w * 0.97, 19, d * 0.96, 0x77914d)
+  // v21: the East Hills and Kingsway lie there now. Their old stand-ins only keep the dice rolling.
+  if (!gone) {
+    inst(orb, p(x, -9, z), new T.Quaternion(), w, 16, d, 0xc2b87b)
+    inst(orb, p(x, -10, z), new T.Quaternion(), w * 0.97, 19, d * 0.96, 0x77914d)
+  }
   for (let i = 0; i < 330; i++) {
     let a = R(0, tau),
       r = R(0, 0.67)
-    rock(
+    const bush = [
       x + Math.sin(a) * w * r,
       R(1, 4.8),
       z + Math.cos(a) * d * r,
@@ -1049,7 +1052,8 @@ for (let [x, z, w, d] of [
       R(3, 9),
       R(4, 12),
       pick([0x4b6938, 0x54753c, 0x749344]),
-    )
+    ]
+    if (!gone) rock(...bush)
   }
 }
 // Ferris wheel with freely hanging gondolas.
@@ -1140,8 +1144,8 @@ function boardwalk() {
     }
   for (let [x, z, a] of [
     [295, -183, 0.9],
-    [329, -235, 1.8],
-    [278, -138, -1],
+    [270, -300, 1.8],
+    [320, 30, -1],
     [76, -385, 0.35],
     [-29, -407, 1.3],
     [172, -390, 0.5],
@@ -1340,6 +1344,19 @@ const views = [
   [
     [-1300, 52, -40],
     [-1560, 0, -90],
+  ],
+  // v21: the two cities and the mountain roads.
+  [
+    [150, 74, 262],
+    [316, 22, 392],
+  ],
+  [
+    [600, 62, 262],
+    [712, 16, 398],
+  ],
+  [
+    [812, 128, -190],
+    [716, 84, -318],
   ],
   [
     [-1415, 26, 122],
