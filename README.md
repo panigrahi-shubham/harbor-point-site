@@ -18,6 +18,7 @@ By hand: replace `play/index.html` with the new build, copy `source/assets/areas
 
 - `index.html` landing page
 - `world/` the whole world in 3D (fly, drive, train, tour). `world/index.html` is the page and its guide, `world/world.js` the bundled Three.js code, `world/fonts/` Barlow (SIL Open Font License). It is separate from the game and saves nothing to the game's progress.
+- `world-v2/` a newer version of the world page (snow and storms, wildlife, dirt bike, boat, forest roads). It has its own address and is not linked from the landing page until it takes the place of `world/`.
 - `play/index.html` the game, and `play/areas/` the packed cities and hills it loads when the player comes near (`update.sh` copies both)
 - `releases.json` version history shown on the landing page
 - `img/` screenshots (WebP)
