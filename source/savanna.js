@@ -390,7 +390,7 @@ export function groundColor(x, z, y, up, out) {
 }
 
 export const BOX = { x0: -1860, x1: -1181, z0: -330, z1: 150 }
-function buildTerrain(scene, tileGeometry, terrainTiles, FOG, terrainFog) {
+function buildTerrain(scene, tileGeometry, terrainTiles) {
   const spacing = 2.5
   const nx = Math.ceil((BOX.x1 - BOX.x0) / spacing),
     nz = Math.ceil((BOX.z1 - BOX.z0) / spacing)
@@ -411,13 +411,6 @@ function buildTerrain(scene, tileGeometry, terrainTiles, FOG, terrainFog) {
   const uv = geo.attributes.uv
   for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 9, pos.getZ(i) / 9)
   const mat = new T.MeshLambertMaterial({ vertexColors: true, map: groundTexture() })
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.terrainFog = terrainFog
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\nuniform float terrainFog;')
-      .replace('#include <fog_fragment>', FOG)
-  }
-  mat.customProgramCacheKey = () => 'savanna-ground'
   const TILE = 32
   for (let j0 = 0; j0 < nz; j0 += TILE)
     for (let i0 = 0; i0 < nx; i0 += TILE) {
@@ -860,12 +853,11 @@ function grassMap(L) {
   tex.needsUpdate = true
   return { tex, nx, nz, data }
 }
-// A tuft: three blades, each four segments that taper to a point.
-function tuftGeometry() {
+// A tuft: three blades, each cut into a few segments that taper to a point.
+function tuftGeometry(seg) {
   const pos = [],
     tip = [],
     idx = []
-  const seg = 4
   for (let b = 0; b < 3; b++) {
     const a = (b / 3) * PI + 0.3 * b,
       ca = cos(a),
@@ -897,7 +889,6 @@ function tuftGeometry() {
 }
 function buildGrass(scene, L, wind) {
   const map = grassMap(L)
-  const base = tuftGeometry()
   const uniforms = {
     uCam: { value: new T.Vector2() },
     uSize: { value: 170 },
@@ -907,7 +898,8 @@ function buildGrass(scene, L, wind) {
   }
   const meshes = {}
   function field(name, S, N) {
-    const g = base.clone()
+    // The wide field is seen from further away, where straighter blades look the same.
+    const g = tuftGeometry(S > 60 ? 2 : 3)
     g.instanceCount = N
     const r = rng(77 + N)
     const at = new Float32Array(N * 4)
@@ -985,9 +977,9 @@ function buildGrass(scene, L, wind) {
 }
 
 // ---------- Build ----------
-export function buildSavanna({ scene, tileGeometry, terrainTiles, FOG, terrainFog, wind, streamCells, solids }) {
+export function buildSavanna({ scene, tileGeometry, terrainTiles, wind, streamCells, solids }) {
   const L = layout()
-  buildTerrain(scene, tileGeometry, terrainTiles, FOG, terrainFog)
+  buildTerrain(scene, tileGeometry, terrainTiles)
   const flat = new T.MeshLambertMaterial({ vertexColors: true })
   const add = (geo, mat, kind = 'big') => {
     const m = new T.Mesh(geo, mat)

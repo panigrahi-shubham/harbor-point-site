@@ -5,8 +5,8 @@
 // - World cells. The static world (buildings, roads, details, terrain, trees) is cut into 160 m
 //   cells. Cells past the draw distance are not drawn, and their buffers are not sent to the GPU
 //   until the player comes near; cells left far behind give their GPU memory back.
-// - Draw distance with fog. Each preset has a draw distance, and the fog thickens so the world
-//   fades out before it ends.
+// - Short view with haze (v20.2). While playing, each preset draws only a few hundred metres, and
+//   the haze (haze.js) hides the edge. The Explore view from above sees further ('wide').
 // - Level of detail. Terrain tiles switch to a coarse mesh away from the camera, pines to cones,
 //   small details drop out first, people and props drop out by their size on screen, and far
 //   cars become one instanced batch of simple shapes (two draw calls for the whole city).
@@ -22,8 +22,8 @@ export const PRESETS = {
     minPixel: 0.5,
     shadows: false,
     shadowSize: 1024,
-    draw: 560,
-    fog: 0.0033,
+    draw: 300, // view distance in metres while playing
+    wide: 560, // and in the Explore view
     detail: 120,
     screen: 0.011,
     carNear: 55,
@@ -42,15 +42,15 @@ export const PRESETS = {
     minPixel: 0.65,
     shadows: true,
     shadowSize: 2048,
-    draw: 1100,
-    fog: 0.0016,
-    detail: 240,
+    draw: 380,
+    wide: 1100,
+    detail: 170,
     screen: 0.005,
     carNear: 95,
     wheels: [45, 10],
-    pines: 140,
-    mid: 520,
-    terrain: 280,
+    pines: 110,
+    mid: 340,
+    terrain: 200,
     tufts: 1,
     people: [55, 28],
     antialias: true,
@@ -62,27 +62,29 @@ export const PRESETS = {
     minPixel: 0.85,
     shadows: true,
     shadowSize: 4096,
-    draw: 3000,
-    fog: 0,
-    detail: 420,
-    screen: 0.0024,
-    carNear: 170,
+    draw: 480,
+    wide: 3000,
+    detail: 240,
+    screen: 0.0034,
+    carNear: 120,
     wheels: [55, 14],
-    pines: 230,
-    mid: 1100,
-    terrain: 430,
+    pines: 160,
+    mid: 480,
+    terrain: 260,
     tufts: 2,
     people: [85, 44],
     antialias: true,
   },
 }
 export const CELL = 160
-// The terrain's own fog: the weather's fog, without the thicker draw-distance fog of a preset.
-// highlands.js multiplies fogDensity by this in the terrain shader.
-export const terrainFog = { value: 1 }
+// How far the player can see now, in metres. Everything past it is hidden by the haze and not drawn.
+export const view = { far: 3000 }
+// The player's own choice of view distance: a share of the preset's.
+export const VIEWS = { near: 0.65, medium: 1, far: 1.8 }
 export const cellKey = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL)
 
-const KEY = 'harbor.graphics'
+const KEY = 'harbor.graphics',
+  VIEW_KEY = 'harbor.view'
 function store(k, v) {
   try {
     if (v === undefined) return localStorage.getItem(k)
@@ -186,7 +188,7 @@ export function createStreaming({ scene, cam, renderer }) {
     if (timer > 0) return
     lastCam.copy(cam.position)
     timer = 0.2
-    const draw = cfg.draw
+    const draw = view.far
     let drawn = 0
     for (const c of cells) {
       const d = distTo(c.at, c.r)
@@ -206,12 +208,11 @@ export function createStreaming({ scene, cam, renderer }) {
         c.hidden = 0
       } else if ((c.hidden += 0.2) > 20 && d > draw * 1.5) unload(c)
     }
-    // Terrain is never cut off: past the fine distance it is the coarse mesh all the way out,
-    // so the hills stay on the horizon (with lighter fog, see terrainFog) like distant LOD scenery.
+    // Terrain: the fine mesh close by, the coarse one up to the view distance.
     for (const t of terrain) {
-      const fine = distTo(t.at, t.r) < cfg.terrain
-      t.fine.visible = fine
-      t.coarse.visible = !fine
+      const d = distTo(t.at, t.r)
+      t.fine.visible = d < cfg.terrain
+      t.coarse.visible = d >= cfg.terrain && d < draw
     }
     stats.cells = cells.length
     stats.drawnCells = drawn
@@ -382,6 +383,8 @@ export function createGraphics({ renderer, scene, sun, fx, streaming, scenery, s
     name = start.preset,
     cfg = PRESETS[name]
   let scale = 1 // Auto mode's resolution scale, 0.5..1 of the preset's pixel ratio
+  let trim = 1 // Auto mode's share of the view distance: a slow computer sees a little less
+  let choice = VIEWS[store(VIEW_KEY)] ? store(VIEW_KEY) : 'medium'
   let avg = 16,
     slow = 0,
     fast = 0,
@@ -415,19 +418,27 @@ export function createGraphics({ renderer, scene, sun, fx, streaming, scenery, s
     mode = PRESETS[m] ? m : 'auto'
     store(KEY, mode)
     name = mode === 'auto' ? start.device.pick : mode
-    scale = 1
+    scale = trim = 1
     wait = 6
     apply()
   }
-  // Fog thick enough that the world has faded out by the draw distance.
-  function fog(f) {
-    terrainFog.value = 1
-    if (f && cfg.fog && f.density < cfg.fog) {
-      terrainFog.value = f.density / cfg.fog
-      f.density = cfg.fog
-    }
+  function chooseView(v) {
+    choice = VIEWS[v] ? v : 'medium'
+    store(VIEW_KEY, choice)
   }
-  // Auto mode: hold about 30+ fps by trading resolution, and step down a preset if that is not enough.
+  // The view distance for this frame. wide: the Explore view. height: the camera's, because a look
+  // from a tower or a summit deserves more. In rain and fog the weather already hides the distance.
+  function see(dt, fog, wide, height) {
+    const up = 1 + Math.min(1, Math.max(0, (height - 40) / 160)) * 0.5
+    let far = wide ? cfg.wide : cfg.draw * VIEWS[choice] * trim * up
+    if (!wide) far = Math.min(far, cfg.wide)
+    if (fog.density > 0) far = Math.min(far, 2.2 / fog.density)
+    // The haze rolls in and out; it never jumps.
+    view.far += (far - view.far) * (dt > 0 ? 1 - Math.exp(-dt * 2.5) : 1)
+    fog.far = view.far
+  }
+  // Auto mode: hold about 30+ fps by trading view distance, then resolution, and step down a preset
+  // if that is not enough.
   function tick(dt, info) {
     if (dt > 0 && dt < 0.5) avg += (dt * 1000 - avg) * 0.05
     meter.ms = avg
@@ -445,15 +456,19 @@ export function createGraphics({ renderer, scene, sun, fx, streaming, scenery, s
     if (slow > 2.5) {
       slow = 0
       wait = Math.min(60, wait * 2) // it was too much: try again later, not every few seconds
-      if (scale > 0.6) {
+      if (trim > 0.75) trim -= 0.15
+      else if (scale > 0.6) {
         scale = Math.max(0.6, scale - 0.1)
         renderer.setPixelRatio(pixelRatio())
         fx.resize()
       } else if (name !== 'phone') {
         name = name === 'high' ? 'balanced' : 'phone'
-        scale = 1
+        scale = trim = 1
         apply()
       }
+    } else if (fast > wait && trim < 1 && scale >= 1) {
+      fast = 0
+      trim = Math.min(1, trim + 0.15)
     } else if (fast > wait && scale < 1) {
       fast = 0
       scale = Math.min(1, scale + 0.1)
@@ -464,7 +479,8 @@ export function createGraphics({ renderer, scene, sun, fx, streaming, scenery, s
   return {
     apply,
     choose,
-    fog,
+    chooseView,
+    see,
     tick,
     pixelRatio,
     meter,
@@ -479,6 +495,9 @@ export function createGraphics({ renderer, scene, sun, fx, streaming, scenery, s
     },
     get scale() {
       return scale
+    },
+    get view() {
+      return choice
     },
     device: start.device,
   }

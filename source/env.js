@@ -1,5 +1,7 @@
 // Day and night, the moon and stars, clouds, and weather for Harbor Point.
 import * as T from 'three'
+import { limitGlow } from './haze.js'
+import { view } from './graphics.js'
 import { createClouds } from './clouds.js'
 
 const PI = Math.PI
@@ -39,14 +41,17 @@ export function createEnvironment(ctx) {
         sunDir: { value: new T.Vector3(0, 1, 0) },
         sunColor: { value: C(0xfff0d0) },
         sunSize: { value: 1 },
+        haze: { value: 0 },
       },
       vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_Position.z = gl_Position.w; }`,
-      fragmentShader: `varying vec3 vDir; uniform vec3 top, horizon, sunDir, sunColor; uniform float sunSize;
+      fragmentShader: `varying vec3 vDir; uniform vec3 top, horizon, sunDir, sunColor; uniform float sunSize, haze;
         void main(){
           float h = max(vDir.y, 0.);
-          vec3 c = mix(horizon, top, pow(h, 0.55));
+          // With a short view the hills melt into the sky, so the horizon's colour reaches higher up.
+          float low = haze * .13;
+          vec3 c = mix(horizon, top, pow(max(h - low, 0.) / (1. - low), .55));
           float s = max(dot(normalize(vDir), sunDir), 0.);
-          c += sunColor * (pow(s, 900.) * 3. * sunSize + pow(s, 12.) * 0.32 + pow(s, 3.) * 0.08);
+          c += sunColor * (pow(s, 900.) * 3. * sunSize + (pow(s, 12.) * 0.32 + pow(s, 3.) * 0.08) * mix(1., smoothstep(0., .22, h), haze * .8));
           gl_FragColor = vec4(c, 1.);
           #include <colorspace_fragment>
         }`,
@@ -272,19 +277,24 @@ export function createEnvironment(ctx) {
   bulbGeo.setAttribute('position', new T.Float32BufferAttribute(bp, 3))
   const glowTex = radial([
     [0, '#fff6deff'],
-    [0.2, '#ffd89aaa'],
+    [0.12, '#ffd89a99'],
+    [0.35, '#ffc67a2e'],
+    [0.65, '#ffb96a0a'],
     [1, '#ffb96a00'],
   ])
   const bulbs = new T.Points(
     bulbGeo,
-    new T.PointsMaterial({
-      map: glowTex,
-      size: 3.2,
-      transparent: true,
-      depthWrite: false,
-      blending: T.AdditiveBlending,
-      opacity: 0,
-    }),
+    limitGlow(
+      new T.PointsMaterial({
+        map: glowTex,
+        size: 3.2,
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+        opacity: 0,
+      }),
+      0.2,
+    ),
   )
   scene.add(bulbs)
 
@@ -370,6 +380,7 @@ export function createEnvironment(ctx) {
       .set(0xfff0d0)
       .lerp(tmp.set(0xff9b55), dusk)
       .multiplyScalar(sunUp * (1 - w.cloud * 0.85))
+    sky.material.uniforms.haze.value = 1 - clamp((view.far - 800) / 1200, 0, 1)
     sky.position.copy(cam.position)
     scene.fog.color.copy(hor)
     scene.fog.density = state.indoors ? 0.0005 : w.fog
@@ -409,6 +420,7 @@ export function createEnvironment(ctx) {
     const wu = water.material.uniforms
     wu.uTint.value.setScalar(lerp(1, 0.07, night) * lerp(1, 0.72, w.dark)).lerp(tmp.set(0xffb48a), dusk * 0.25)
     wu.uFog.value.copy(hor)
+    wu.uFar.value = view.far
     wu.uFogD.value = Math.max(0, w.fog - 0.00102) * 1.1
     wu.uSkyTop.value.copy(sky.material.uniforms.top.value)
     wu.uSkyHor.value.copy(hor)

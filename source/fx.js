@@ -1,5 +1,5 @@
 // Enhanced visuals: HDR rendering with tone mapping, bloom on bright lights,
-// a colour grade with vignette, speed blur, and camera shake on impacts.
+// a colour grade with vignette, and camera shake on impacts.
 // "Classic" quality renders straight to the screen as in v3.
 import * as T from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
@@ -11,7 +11,6 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 const GRADE = {
   uniforms: {
     tDiffuse: { value: null },
-    uSpeed: { value: 0 },
     uVignette: { value: 0.32 },
     uSat: { value: 1.08 },
     uWarm: { value: 0 },
@@ -19,19 +18,11 @@ const GRADE = {
     uWet: { value: 0 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSpeed, uVignette, uSat, uWarm, uTime, uWet; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVignette, uSat, uWarm, uTime, uWet; varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
-      vec2 d = vUv - .5;
-      float r = length(d);
+      float r = length(vUv - .5);
       vec3 c = texture2D(tDiffuse, vUv).rgb;
-      // Radial speed blur, strongest at the screen edges.
-      float k = uSpeed * smoothstep(.18, .7, r) * .045;
-      if (k > .0005) {
-        vec3 acc = c;
-        for (int i = 1; i <= 6; i++) acc += texture2D(tDiffuse, vUv - d * k * float(i)).rgb;
-        c = acc / 7.;
-      }
       // Gentle saturation and warmth.
       float l = dot(c, vec3(.2126,.7152,.0722));
       c = mix(vec3(l), c, uSat);
@@ -78,6 +69,13 @@ const SHAFTS = {
     }`,
 }
 
+// The last line of defence for the picture: one broken pixel (not a number, or endlessly bright)
+// must never reach the glow, which would spread it over the whole screen.
+const SAFE = `vec4 safe(vec4 c) {
+  if (any(isnan(c)) || any(isinf(c))) return vec4(0., 0., 0., 1.);
+  return clamp(c, 0., 12.);
+}
+`
 export function createFX(renderer, scene, cam) {
   renderer.toneMapping = T.NeutralToneMapping
   renderer.toneMappingExposure = 1.06
@@ -85,6 +83,7 @@ export function createFX(renderer, scene, cam) {
   const composer = new EffectComposer(renderer, rt)
   const render = new RenderPass(scene, cam)
   const bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.18, 0.55, 0.92)
+  bloom.materialHighPassFilter.fragmentShader = SAFE + bloom.materialHighPassFilter.fragmentShader.replace('texture2D( tDiffuse, vUv )', 'safe(texture2D( tDiffuse, vUv ))')
   const output = new OutputPass()
   const grade = new ShaderPass(GRADE)
   const shafts = new ShaderPass(SHAFTS)
@@ -126,8 +125,18 @@ export function createFX(renderer, scene, cam) {
     bump(v) {
       shake = Math.min(1, shake + v)
     },
-    // night 0..1, speed 0..1, warm (dusk) 0..1, wet 0..1
-    render(dt, { night = 0, speed = 0, warm = 0, wet = 0, play = false, sun = null } = {}) {
+    // Build every shader the scene needs before the first frame. The browser can do many at once
+    // this way; built one by one during play, each new one makes the game stop for a moment.
+    async compile() {
+      const enhanced = quality !== 'classic'
+      renderer.toneMapping = enhanced ? T.NeutralToneMapping : T.NoToneMapping
+      renderer.setRenderTarget(enhanced ? composer.readBuffer : null)
+      const done = renderer.compileAsync(scene, cam)
+      renderer.setRenderTarget(null)
+      await done
+    },
+    // night 0..1, warm (dusk) 0..1, wet 0..1
+    render(dt, { night = 0, warm = 0, wet = 0, play = false, sun = null } = {}) {
       time += dt
       shake = Math.max(0, shake - dt * 2.6)
       let moved = false
@@ -148,7 +157,6 @@ export function createFX(renderer, scene, cam) {
         bloom.threshold = 0.92 - night * 0.42
         bloom.radius = 0.5 + night * 0.18
         const u = grade.uniforms
-        u.uSpeed.value = speed
         u.uWarm.value = warm
         u.uSat.value = 1.08 - wet * 0.16 - night * 0.04
         u.uVignette.value = 0.3 + night * 0.12

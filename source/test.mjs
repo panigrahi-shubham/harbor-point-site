@@ -734,14 +734,15 @@ console.log('Vehicle and pine models passed.')
     const p = H.terrainTiles[0][0].geometry.attributes.position
     assert.ok(Number.isFinite(p.getY(0)))
   }
-  // Presets: phones draw less, nearer, with thicker fog.
+  const { HAZE_START, HAZE_END } = await import('./haze.js')
+  // Presets: phones draw less and nearer, and the Explore view sees at least as far as the player.
   const { phone, balanced, high } = Gx.PRESETS
   assert.ok(phone.draw < balanced.draw && balanced.draw < high.draw)
-  assert.ok(phone.fog > balanced.fog && balanced.fog >= high.fog)
+  for (const p of [phone, balanced, high]) assert.ok(p.wide >= p.draw && p.terrain < p.draw)
   assert.ok(phone.pixel <= balanced.pixel && !phone.shadows && high.shadows)
   for (const p of [phone, balanced, high]) assert.ok(p.wheels[0] < p.carNear, 'real wheels only on full-model cars')
-  // Fog at the draw distance hides at least 90% of what is there.
-  for (const p of [phone, balanced]) assert.ok(1 - Math.exp(-((p.fog * p.draw) ** 2)) > 0.9)
+  // The haze starts well away from the player and is complete before the view ends.
+  assert.ok(HAZE_START > 0.25 && HAZE_END > HAZE_START && HAZE_END < 1)
   // Streaming: cells past the draw distance and details past the detail distance stop drawing.
   const scn = new T.Scene(),
     camera = new T.PerspectiveCamera()
@@ -752,22 +753,24 @@ console.log('Vehicle and pine models passed.')
   }
   const near = box(10, 0),
     far = box(2000, 0),
-    detail = box(300, 0),
+    detail = box(230, 0),
     person = new T.Group()
   person.add(new T.Mesh(new T.BoxGeometry(0.5, 1.8, 0.5)))
-  person.position.set(400, 0, 0)
+  person.position.set(230, 0, 0)
   scn.add(person)
   const st = Gx.createStreaming({ scene: scn, cam: camera, renderer: null })
   st.addCell(near)
   st.addCell(far)
   st.addCell(detail, 'detail')
   st.set(phone)
+  Gx.view.far = phone.draw
   st.update(1)
   assert.equal(near.visible, true)
   assert.equal(far.visible, false)
   assert.equal(detail.visible, false)
-  assert.equal(person.children[0].layers.mask, 0, 'a person 400 m away is not drawn on phones')
+  assert.equal(person.children[0].layers.mask, 0, 'a person 230 m away is not drawn on phones')
   st.set(high)
+  Gx.view.far = high.wide
   st.update(1)
   assert.equal(far.visible, true)
   assert.equal(detail.visible, true)
@@ -791,12 +794,42 @@ console.log('Vehicle and pine models passed.')
   assert.equal(fc.meshes.car.count, 1)
   assert.equal(fc.meshes.truck.count, 1)
   assert.ok(fc.meshes.car.geometry.attributes.position.count / 3 <= 100)
-  camera.position.set(150, 2, 0)
+  camera.position.set(110, 2, 0)
   fc.update(list, camera, high.carNear, high.draw, Mo.kindOf, null)
   assert.equal(list[1].obj.layers.mask, 1)
   assert.equal(list[2].obj.layers.mask, 1)
   assert.equal(fc.meshes.truck.count, 0)
-  assert.equal(fc.meshes.car.count, 0, 'the car 4,850 m away is past the draw distance')
+  assert.equal(fc.meshes.car.count, 0, 'the car 4,890 m away is past the draw distance')
+}
+// v20.2: the quicker physics search finds the same contacts as cannon-es's own.
+{
+  const C = await import('cannon-es')
+  const { Sweep, Pairs } = await import('./physics.js')
+  const run = (fast) => {
+    const w = new C.World({ gravity: new C.Vec3(0, -10, 0) })
+    w.broadphase = fast ? new Sweep(w) : new C.NaiveBroadphase()
+    if (fast) {
+      w.collisionMatrix = new Pairs()
+      w.collisionMatrixPrevious = new Pairs()
+    }
+    let seed = 5,
+      touches = 0
+    const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const balls = []
+    for (let i = 0; i < 60; i++) {
+      const b = new C.Body({ mass: i % 3 ? 0 : 1, shape: i % 3 ? new C.Box(new C.Vec3(2, 0.5, 2)) : new C.Sphere(0.5) })
+      b.position.set(r() * 30, i % 3 ? 0 : 3 + r() * 5, r() * 30)
+      w.addBody(b)
+      if (b.mass) {
+        b.addEventListener('collide', () => touches++)
+        balls.push(b)
+      }
+    }
+    for (let i = 0; i < 90; i++) w.step(1 / 60)
+    return [touches, ...balls.map((b) => b.position.y.toFixed(1))].join()
+  }
+  assert.equal(run(true).split(',')[0] > 0, true)
+  assert.equal(run(true), run(false))
 }
 console.log('Streaming, level of detail and graphics presets passed.')
 

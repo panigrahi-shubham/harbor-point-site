@@ -10,10 +10,71 @@ import { riverPhysics } from './river.js'
 import { savannaPhysics, ringWall, CAUSEWAY } from './savanna.js'
 import { northwoodPhysics, townNorthWall } from './northwood.js'
 
+// The world has about a thousand bodies, nearly all of them walls that never move. cannon-es
+// compares every wall with every other one each step; these two do the same job without that.
+
+// Bodies are sorted along x, so the search stops at the first one that starts past this one's end.
+export class Sweep extends C.SAPBroadphase {
+  collisionPairs(world, p1, p2) {
+    const list = this.axisList,
+      n = list.length
+    // cannon-es does not notice when the game puts a body somewhere else by hand.
+    for (let i = 0; i < n; i++) {
+      const b = list[i],
+        p = b.position,
+        q = b.quaternion,
+        s = (b.swept ||= {})
+      if (s.x === p.x && s.y === p.y && s.z === p.z && s.a === q.x && s.b === q.y && s.c === q.z && s.d === q.w) continue
+      b.aabbNeedsUpdate = true
+      s.x = p.x
+      s.y = p.y
+      s.z = p.z
+      s.a = q.x
+      s.b = q.y
+      s.c = q.z
+      s.d = q.w
+    }
+    this.sortList()
+    for (let i = 0; i < n; i++) {
+      const a = list[i],
+        lo = a.aabb.lowerBound,
+        hi = a.aabb.upperBound
+      for (let j = i + 1; j < n; j++) {
+        const b = list[j],
+          blo = b.aabb.lowerBound,
+          bhi = b.aabb.upperBound
+        if (blo.x > hi.x) break
+        if (blo.z > hi.z || bhi.z < lo.z || blo.y > hi.y || bhi.y < lo.y) continue
+        if (this.needBroadphaseCollision(a, b)) this.intersectionTest(a, b, p1, p2)
+      }
+    }
+  }
+}
+// Which pairs touched in a step: only the pairs that did, not a table of all half a million.
+export class Pairs {
+  on = new Set()
+  key(a, b) {
+    return a.index > b.index ? a.index * 65536 + b.index : b.index * 65536 + a.index
+  }
+  get(a, b) {
+    return this.on.has(this.key(a, b)) ? 1 : 0
+  }
+  set(a, b, value) {
+    if (value) this.on.add(this.key(a, b))
+    else this.on.delete(this.key(a, b))
+  }
+  reset() {
+    this.on.clear()
+  }
+  setNumObjects() {}
+}
+
 export function createPhysics(ctx) {
   const { solids, trees, lampHeads, edge } = ctx
   const world = new C.World({ gravity: new C.Vec3(0, -14, 0) })
-  world.broadphase = new C.SAPBroadphase(world)
+  world.broadphase = new Sweep(world)
+  world.collisionMatrix = new Pairs()
+  world.collisionMatrixPrevious = new Pairs()
   world.allowSleep = true
   world.solver.iterations = 8
   world.defaultContactMaterial.friction = 0.35

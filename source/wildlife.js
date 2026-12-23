@@ -41,14 +41,14 @@ function coat(kind) {
             tone = 1
           for (const [cx, cy, t] of cells)
             for (const ox of [-w, 0, w]) {
-              const d = hypot(x - cx - ox, y - cy)
+              const d = (x - cx - ox) ** 2 + (y - cy) ** 2
               if (d < d1) {
                 d2 = d1
                 d1 = d
                 tone = t
               } else if (d < d2) d2 = d
             }
-          const line = smooth((d2 - d1 - 2.2) / 2)
+          const line = smooth((Math.sqrt(d2) - Math.sqrt(d1) - 2.2) / 2)
           const k = (1 - grain) * tone
           R = 238 + (165 - 238) * line * k
           G = 222 + (88 - 222) * line * k

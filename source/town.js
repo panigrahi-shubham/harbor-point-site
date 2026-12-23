@@ -5,7 +5,7 @@ import { buildRiver, riverPines } from './river.js'
 import { buildForest } from './forest.js'
 import { buildNorthwood } from './northwood.js'
 import { createSeaWater } from './seawater.js'
-import { landscape, terrainTiles, tileGeometry, FOG as TERRAIN_FOG } from './highlands.js'
+import { landscape, terrainTiles, tileGeometry } from './highlands.js'
 import { buildSavanna, bakeIsleDepth, kopjes, ISLE, CAUSEWAY } from './savanna.js'
 import { buildWildlife } from './wildlife.js'
 import { addSway, wind } from './sway.js'
@@ -13,7 +13,8 @@ import { createInstancer, buildDocks, buildStreetProps } from './kenneyworld.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { startGame } from './game.js'
-import { cellKey, PRESETS, startPreset, detectDevice, terrainFog } from './graphics.js'
+import { cellKey, PRESETS, startPreset, detectDevice } from './graphics.js'
+import { Haze } from './haze.js'
 // Harbor Point. Positions and measurements are in metres.
 const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(32, 1, 0.16, 3000),
@@ -34,11 +35,13 @@ try {
 }
 document.body.prepend(renderer.domElement)
 renderer.shadowMap.enabled = true
+// Reading back every shader's error log makes the browser wait for each one. Turn this on to debug.
+renderer.debug.checkShaderErrors = false
 renderer.shadowMap.type = T.PCFShadowMap
 renderer.shadowMap.autoUpdate = false
 renderer.shadowMap.needsUpdate = true
 scene.background = new T.Color(0xb2d1e6)
-scene.fog = new T.FogExp2(0xa5c2dc, 0.00102)
+scene.fog = new Haze(0xa5c2dc, 0.00102)
 const sun = new T.DirectionalLight(0xfff2dc, 2.63)
 sun.position.set(-196, 249, -142)
 sun.target.position.set(15, 0, -96)
@@ -90,13 +93,15 @@ function mottled(strength) {
     for (let f = 8; f <= 256; f *= 2) {
       let buf = document.createElement('canvas')
       buf.width = buf.height = f
-      let a = buf.getContext('2d')
+      const a = buf.getContext('2d'),
+        img = a.createImageData(f, f)
       for (let i = 0; i < f; i++)
         for (let j = 0; j < f; j++) {
-          const v = Math.floor(R(0, 255))
-          a.fillStyle = 'rgb(' + [v, v, v] + ')'
-          a.fillRect(i, j, 1, 1)
+          const k = (j * f + i) * 4
+          img.data[k] = img.data[k + 1] = img.data[k + 2] = Math.floor(R(0, 255))
+          img.data[k + 3] = 255
         }
+      a.putImageData(img, 0, 0)
       c.globalAlpha = strength / (Math.log2(f) * 0.4)
       c.drawImage(buf, 0, 0, n, n)
     }
@@ -1287,7 +1292,7 @@ for (const pair of northwood.cells) streamCells.push(pair)
 forest()
 finish()
 // v18: Amberveld, the savanna island past Pine Hollow, its animals, and a pickup by the gate.
-const savanna = buildSavanna({ scene, tileGeometry, terrainTiles, FOG: TERRAIN_FOG, terrainFog, wind, streamCells, solids })
+const savanna = buildSavanna({ scene, tileGeometry, terrainTiles, wind, streamCells, solids })
 const wildlife = buildWildlife({ scene, savanna, kopjeList: kopjes() })
 car(CAUSEWAY.x1 - 14, CAUSEWAY.z + 9, -Math.PI / 2)
 const views = [

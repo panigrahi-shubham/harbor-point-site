@@ -3,6 +3,18 @@
   "file": "play/index.html",
   "releases": [
     {
+      "version": "20.2",
+      "date": "2026-12-23",
+      "title": "Shorter view, no more black screen or red spots",
+      "notes": [
+        "The world now fades into haze after a few hundred metres, so the game draws far less and rides smoother.",
+        "New View distance setting (Near, Medium, Far) next to Graphics in the time and weather panel.",
+        "Fixed the black screen and the red spots near the sea.",
+        "Fast driving no longer stretches or smears the picture.",
+        "Quicker loading and lighter physics."
+      ]
+    },
+    {
       "version": "20.1",
       "date": "2026-12-23",
       "title": "No more black flashes",

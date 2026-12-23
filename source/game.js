@@ -47,7 +47,8 @@ import { wind, viewGap } from './sway.js'
 import { createBirds } from './birds.js'
 import { KINDS, kindOf, createWheels } from './models.js'
 import { pineDetail } from './scenery.js'
-import { createStreaming, createFarCars, createGraphics, PRESETS } from './graphics.js'
+import { createStreaming, createFarCars, createGraphics, PRESETS, view as sight } from './graphics.js'
+import { limitGlow, markGlows } from './haze.js'
 import { createStreetLife } from './streetlife.js'
 import { poseFight, unposeFight } from './melee.js'
 import { createBoats, KINDS as BOATS, DOCKS } from './boats.js'
@@ -482,7 +483,7 @@ export function startGame(ctx) {
         fx.bump(Math.min(1, v / 14))
         if (v > 5) panel.flash()
       }
-      if (hurt(HP.crashDamage(v))) toast('Nico was knocked out in the crash.', 2)
+      if (hurt(HP.crashDamage(v), false)) toast('Nico was knocked out in the crash.', 2)
       else if (c.bike && v > 6.5) {
         // A hard hit on a bike throws Nico over the bars.
         throwRider(c, v)
@@ -540,25 +541,29 @@ export function startGame(ctx) {
     const g = c.getContext('2d'),
       r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
     r.addColorStop(0, '#ffffffff')
-    r.addColorStop(0.25, '#ffffff99')
+    r.addColorStop(0.15, '#ffffff88')
+    r.addColorStop(0.45, '#ffffff22')
     r.addColorStop(1, '#ffffff00')
     g.fillStyle = r
     g.fillRect(0, 0, 64, 64)
     return new T.CanvasTexture(c)
   })()
-  const mkPoints = (n, color, size) => {
+  const mkPoints = (n, color, size, max) => {
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(n * 3), 3))
     const p = new T.Points(
       g,
-      new T.PointsMaterial({
-        map: glowTex,
-        color,
-        size,
-        transparent: true,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-      }),
+      limitGlow(
+        new T.PointsMaterial({
+          map: glowTex,
+          color,
+          size,
+          transparent: true,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+        }),
+        max,
+      ),
     )
     p.frustumCulled = false
     scene.add(p)
@@ -566,8 +571,8 @@ export function startGame(ctx) {
   }
   // Room for the cars made during play: police, racers and mission cars.
   const LIGHT_CAP = lightCars.length + 40
-  const heads = mkPoints(LIGHT_CAP * 2, 0xfff1cf, 1.5),
-    tails = mkPoints(LIGHT_CAP * 2, 0xff3a26, 0.9)
+  const heads = mkPoints(LIGHT_CAP * 2, 0xfff1cf, 1.5, 0.09),
+    tails = mkPoints(LIGHT_CAP * 2, 0xff3a26, 0.9, 0.05)
   for (const p of [heads, tails]) {
     const a = p.geometry.attributes.position
     for (let i = 0; i < a.count; i++) a.setY(i, -50)
@@ -632,9 +637,10 @@ export function startGame(ctx) {
   const HOSPITAL = { ...onPromenade(95), label: 'H', color: '#ff6b6b' }
   const STATION = { ...onPromenade(-160), label: 'P', color: '#6b9bff' }
 
-  function hurt(amount) {
+  // flash: a short red glow at the edges of the screen. Crashes shake the camera instead.
+  function hurt(amount, flash = true) {
     if (!amount || J.down || mode !== 'play') return false
-    hurtFlash = Math.min(1, hurtFlash + amount / 30)
+    if (flash) hurtFlash = Math.min(1, hurtFlash + amount / 30)
     return health.hurt(amount)
   }
   function crime(amount, kind, cooldown = 3) {
@@ -2259,8 +2265,9 @@ export function startGame(ctx) {
     $('#health').classList.toggle('car', !!J.car)
     if (J.car) $('#carhp i').style.width = Math.max(0, J.car.hp) + '%'
     hurtFlash = Math.max(0, hurtFlash - dt * 1.5)
-    const low = health.hp < 25 && !J.down ? 0.25 + 0.15 * Math.sin(clock * 6) : 0
-    $('#hurt').style.opacity = Math.max(hurtFlash * 0.8, low)
+    $('#hurt').style.opacity = hurtFlash * 0.6
+    // Low health shows on the health bar, not over the road.
+    $('#health').classList.toggle('low', health.hp < 25 && !J.down)
     banner.tick(dt)
     const view = missions.view()
     const obj = $('#objective')
@@ -3216,7 +3223,7 @@ export function startGame(ctx) {
     snowTick()
     slopes.update(paused ? 0 : dt, Math.hypot(cam.position.x - LIFT.bottom[0], cam.position.z - (LIFT.bottom[1] + LIFT.top[1]) / 2) < 420)
     env.update(dt, !paused)
-    graphics.fog(scene.fog)
+    graphics.see(dt, scene.fog, mode === 'explore' || (flight && !flight.play), cam.position.y)
     // Indoors: soft, even light whatever the hour, and no sun through the roof.
     if (inside) {
       ctx.sun.intensity *= 0.2
@@ -3231,7 +3238,7 @@ export function startGame(ctx) {
     ctx.river?.update(paused ? 0 : dt, { tint: ctx.water.material.uniforms.uTint.value, lights, camPos: cam.position })
     radio.tick(mode === 'play' && !paused && !J.down && !!J.car && !J.car.bike && inside?.id !== 'club')
     talkTick(dt)
-    pineDetail(cam.position, graphics.cfg.pines, graphics.cfg.draw)
+    pineDetail(cam.position, graphics.cfg.pines, sight.far)
     if (!inside)
       wheels.tick(cars, cam, paused ? 0 : dt, (c) => {
         if (c !== J.car) return 0
@@ -3354,6 +3361,7 @@ export function startGame(ctx) {
           on =
             !c.burnt &&
             !c.bike &&
+            o.position.distanceToSquared(cam.position) < sight.far * sight.far &&
             (c.state === null ||
               c === J.car ||
               c.state === 'police' ||
@@ -3475,9 +3483,9 @@ export function startGame(ctx) {
     if (insideDoor) mapPos.set(insideDoor.x, 0, insideDoor.z)
     panel.draw(mode, J, env, insideDoor ? mapPos : atPlayer, cam, cars, clock, paused, blips)
     mapTick()
-    // Field of view widens with speed in the chase view.
+    // The view opens up a little with speed in the chase view. More than this looks stretched.
     const kmh = mode === 'play' && J.car ? Math.abs(J.car.vf || 0) : 0
-    const fov = baseFov + (J.car && !inSeat ? Math.min(9, Math.max(0, kmh - 8) * 0.27) : 0)
+    const fov = baseFov + (J.car && !inSeat ? Math.min(3, Math.max(0, kmh - 8) * 0.09) : 0)
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov += (fov - cam.fov) * Math.min(1, dt * 3)
       cam.updateProjectionMatrix()
@@ -3515,7 +3523,7 @@ export function startGame(ctx) {
     }
     viewGap.value = mode === 'play' && !inSeat && !flight ? cam.position.distanceTo(controls.target) : 0
     streaming.update(dt)
-    farCars.update(cars, cam, graphics.cfg.carNear, graphics.cfg.draw, kindOf, J.car)
+    farCars.update(cars, cam, graphics.cfg.carNear, sight.far, kindOf, J.car)
     figures.sync(cam, paused ? 0 : dt, graphics.cfg)
     // Auto graphics may change the resolution here, which clears the canvas, so this must come
     // before the frame is drawn. After it, every change showed one black frame.
@@ -3532,7 +3540,6 @@ export function startGame(ctx) {
       play: mode === 'play' && !paused,
       night: env.state.night,
       wet: env.weather.wet || 0,
-      speed: paused ? 0 : clamp((kmh - 14) / 26, 0, 1),
       warm: Math.max(0, 1 - Math.abs(hour - 18.4) / 1.6, 1 - Math.abs(hour - 6.2) / 1.4) * (1 - (env.weather.cloud || 0) * 0.7),
     })
     meterTick(dt)
@@ -3586,6 +3593,12 @@ export function startGame(ctx) {
     graphics.choose(e.target.value)
     e.target.blur()
   }
+  const distance = $('#viewdist')
+  distance.value = graphics.view
+  distance.onchange = (e) => {
+    graphics.chooseView(e.target.value)
+    e.target.blur()
+  }
   const ORDER = ['auto', 'high', 'balanced', 'phone']
   function toggleQuality() {
     graphics.choose(ORDER[(ORDER.indexOf(graphics.mode) + 1) % ORDER.length])
@@ -3622,7 +3635,7 @@ export function startGame(ctx) {
       Math.round(m.fps) + ' fps · ' + m.ms.toFixed(1) + ' ms\n' +
       m.calls + ' draws · ' + Math.round(m.tris / 1000) + 'k tris\n' +
       PRESETS[graphics.name].label + (graphics.mode === 'auto' ? ' (auto)' : '') + ' · ' + Math.round(graphics.pixelRatio() * 100) / 100 + 'x\n' +
-      'cells ' + st.drawnCells + '/' + st.cells + ' · far ' + Math.round(graphics.cfg.draw) + ' m'
+      'cells ' + st.drawnCells + '/' + st.cells + ' · far ' + Math.round(sight.far) + ' m'
   }
   $('#envtoggle').onclick = () => {
     $('#envtoggle').setAttribute('aria-expanded', document.body.classList.toggle('envopen'))
@@ -3697,7 +3710,7 @@ export function startGame(ctx) {
         ? aspect < 1
           ? 73
           : J.car
-            ? 60
+            ? 54
             : 55
         : Math.min(76, Math.max(39, (2 * Math.atan(0.467 / aspect) * 180) / PI))
     baseFov = cam.fov
@@ -3712,13 +3725,13 @@ export function startGame(ctx) {
   env.update(0, false)
   renderer.shadowMap.needsUpdate = true
   let before = performance.now()
-  $('#msg').remove()
   // Expose a small handle for testing in the browser console.
   graphics.apply()
   window.harbor = {
     figures,
     renderer,
     graphics,
+    sight,
     streaming,
     hero,
     farCars,
@@ -3811,5 +3824,13 @@ export function startGame(ctx) {
       return clock
     },
   }
-  requestAnimationFrame(frame)
+  // Start once the shaders are ready, and after 20 seconds in any case.
+  markGlows(scene)
+  Promise.race([fx.compile(), new Promise((done) => setTimeout(done, 20000))])
+    .catch((e) => console.warn(e))
+    .then(() => {
+      $('#msg').remove()
+      before = performance.now()
+      requestAnimationFrame(frame)
+    })
 }

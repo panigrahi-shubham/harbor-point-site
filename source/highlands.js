@@ -1,6 +1,5 @@
 // A road through a tropical valley. Positive distance runs west from the town.
 import * as T from 'three'
-import { terrainFog } from './graphics.js'
 import { basinMask } from './hollow.js'
 import { carve, setGround, pisteWeight, snowLine } from './snowpeak.js'
 import { nwMask, nwBank, nwShade, NW } from './northwood.js'
@@ -203,12 +202,6 @@ function land(scene, x0, x1, z0, z1, spacing, west) {
     uv.setXY(i, (pos.getX(i) + 0.42 * pos.getY(i)) / 36, (pos.getZ(i) + 0.68 * pos.getY(i)) / 36)
   }
   const mat = new T.MeshLambertMaterial({ vertexColors: true, map: vegetation() })
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.terrainFog = terrainFog
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\nuniform float terrainFog;')
-      .replace('#include <fog_fragment>', FOG)
-  }
   // v14: the grid is cut into tiles of TILE quads. Each tile has its full mesh and a coarse one
   // with every fourth row and column; graphics.js shows the coarse one away from the camera.
   for (let j0 = 0; j0 < nz; j0 += TILE)
@@ -224,15 +217,6 @@ function land(scene, x0, x1, z0, z1, spacing, west) {
   return mat
 }
 const TILE = 32
-export const FOG = `#ifdef USE_FOG
-  #ifdef FOG_EXP2
-    float fd = fogDensity * terrainFog;
-    float fogFactor = 1.0 - exp( - fd * fd * vFogDepth * vFogDepth );
-  #else
-    float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
-  #endif
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
-#endif`
 export const terrainTiles = []
 // One tile of a PlaneGeometry grid (row length nx + 1), every `step`th vertex, with a skirt
 // hanging 7 m down its edges so tiles of different detail never show a crack between them.

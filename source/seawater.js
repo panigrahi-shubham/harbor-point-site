@@ -14,6 +14,7 @@
 //    the shore, and a Kelvin wake (two spreading arms and propwash) behind every moving boat.
 import * as T from 'three'
 import { NW } from './northwood.js'
+import { HAZE_START, HAZE_END } from './haze.js'
 
 export const SEA = -0.32
 // The lake and lower river: the part of the map whose depth is baked.
@@ -147,15 +148,16 @@ const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return t * t * (3 - 2 * t)
 }
-// Inside the beach outline (land) or not.
-function inside(pts, x, z) {
-  let c = false
+// Where the beach outline crosses the line z, from left to right. A point is on land when an odd
+// number of crossings lie to its right.
+function crossings(pts, z) {
+  const xs = []
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const [xi, zi] = pts[i],
       [xj, zj] = pts[j]
-    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c
+    if (zi > z !== zj > z) xs.push(((xj - xi) * (z - zi)) / (zj - zi) + xi)
   }
-  return c
+  return xs.sort((a, b) => a - b)
 }
 // Distance offshore -> depth: a gentle sandy shelf, then dropping off.
 const shelf = (d) => Math.min(40, d * 0.075 + Math.max(0, d - 40) * 0.25)
@@ -165,8 +167,16 @@ function bakeTown(pts) {
     nz = Math.round((B.z1 - B.z0) / B.cell)
   const dist = new Float32Array(nx * nz)
   const BIG = 1e6
-  for (let j = 0; j < nz; j++)
-    for (let i = 0; i < nx; i++) dist[j * nx + i] = pts.length && inside(pts, B.x0 + (i + 0.5) * B.cell, B.z0 + (j + 0.5) * B.cell) ? 0 : BIG
+  // Row by row: find where the outline crosses the row once, then fill between the crossings.
+  for (let j = 0; j < nz; j++) {
+    const xs = crossings(pts, B.z0 + (j + 0.5) * B.cell)
+    let k = 0
+    for (let i = 0; i < nx; i++) {
+      const x = B.x0 + (i + 0.5) * B.cell
+      while (k < xs.length && xs[k] <= x) k++
+      dist[j * nx + i] = (xs.length - k) % 2 ? 0 : BIG
+    }
+  }
   // Two-pass chamfer distance (in cells) from the land.
   const a = 1,
     b = Math.SQRT2
@@ -302,7 +312,7 @@ void main(){
 
 const FRAG = /* glsl */ `
 ${COMMON}
-uniform float uFogD, uQuality;
+uniform float uFogD, uFar, uQuality;
 uniform vec3 uTint, uFog, uSkyTop, uSkyHor;
 uniform vec4 uGlint;
 uniform sampler2D uAtlas;
@@ -342,7 +352,10 @@ vec2 wake(vec2 p,int b){
 void main(){
   vec2 p=wp.xz;
   float d=distance(cameraPosition,wp);
-  float depth=vDepth;
+  // At the edge of a triangle, smoothed edges (MSAA) can ask for a point just outside it, where the
+  // depth runs far below zero. The colour then explodes: a red spot, or a black screen once the
+  // glow effect has spread it. So keep the depth in its real range.
+  float depth=clamp(vDepth,0.,40.);
   float amp=swellAt(p,depth);
   float fade=1.-smoothstep(120.,700.,d);
   vec3 wv=waves(p,amp,fade);
@@ -391,7 +404,9 @@ void main(){
   color=mix(color,vec3(.93,.96,.97)*uTint,clamp(f,0.,1.)*.9);
   // The sun on the water.
   color+=uGlint.w*pow(max(dot(R,uGlint.xyz),0.),uQuality>0.?260.:180.)*vec3(1.,.93,.8)*(1.-f)*2.2;
-  color=mix(color,uFog,max(1.-exp(-d*.00061),1.-exp(-pow(uFogD*d,2.))));
+  float haze=max(1.-exp(-d*.00061),1.-exp(-pow(uFogD*d,2.)));
+  haze=max(haze,smoothstep(uFar*${HAZE_START},uFar*${HAZE_END},d)); // the view distance, as in haze.js
+  color=mix(color,uFog,haze);
   // Shallows in the lake and river are see-through to the real bed.
   float alpha=mix(1.,clamp(1.-trans.g*.9+F+f,0.,1.),lake);
   gl_FragColor=vec4(color,alpha);
@@ -457,6 +472,7 @@ export function createSeaWater({ scene, ground, shore = [], isle = null }) {
     uTrail: { value: trail },
     uBoat: { value: boatU },
     uFogD: { value: 0 },
+    uFar: { value: 3000 },
     uTint: { value: new T.Color(1, 1, 1) },
     uFog: { value: new T.Color(0.5, 0.66, 0.82) },
     uSkyTop: { value: new T.Color(0x6fa6d8) },
