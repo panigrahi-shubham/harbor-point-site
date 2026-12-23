@@ -54,6 +54,17 @@ p{margin:0 0 1em;max-width:62ch}
 .shot img{border-radius:14px;box-shadow:0 30px 70px -25px #000}
 .shot figcaption{margin-top:12px;font-size:.92rem;color:var(--mist)}
 
+/* ---------- The world in 3D ---------- */
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.look{display:inline-flex;align-items:center;gap:10px;border:2px solid #ffffff55;color:var(--foam);text-decoration:none;font-weight:800;font-size:1.2rem;padding:14px 26px;border-radius:999px;transition:border-color .15s}
+.look:hover{border-color:var(--foam)}
+.world{padding:80px 0 10px}
+.world .intro{color:var(--mist);margin-bottom:28px}
+.world .pics{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:0 0 30px}
+.world .pics a{grid-column:1/-1;display:block}
+.world .pics img{border-radius:12px;width:100%;aspect-ratio:16/9;object-fit:cover}
+.world .pics a img{aspect-ratio:2/1}
+
 /* ---------- Things to do ---------- */
 .todo{padding:90px 0 40px}
 .todo .intro{max-width:56ch;color:var(--mist);margin-bottom:46px}
@@ -132,7 +143,9 @@ footer .fbase a:not(.play){color:inherit}
   .grid{grid-template-columns:1fr}
   .grid figure.big{grid-column:span 1}
   .places ol{columns:1}
-  .play{width:100%;justify-content:center}
+  .play,.look{width:100%;justify-content:center}
+  .world .pics{gap:10px}
+  .world .pics a img{aspect-ratio:16/9}
 }
 </style>
 </head>
@@ -153,7 +166,10 @@ footer .fbase a:not(.play){color:inherit}
         </div>
       </div>
       <p class="lead">Steal a car, take jobs from the wrong people and outrun the police from the beach to the snow line. Nothing to install.</p>
-      <a class="play" href="play/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play Harbor Point</a>
+      <div class="cta">
+        <a class="play" href="play/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play Harbor Point</a>
+        <a class="look" href="world/">Explore the 3D world</a>
+      </div>
       <p class="fine" id="ver">Free. Works in Chrome, Edge, Firefox and Safari, on computers and phones. Your progress saves in your browser.</p>
     </div>
     <figure class="shot">
@@ -164,6 +180,20 @@ footer .fbase a:not(.play){color:inherit}
 </header>
 
 <main>
+<section id="world" class="world" aria-labelledby="world-h">
+  <div class="wrap">
+    <h2 id="world-h">See the whole world in 3D</h2>
+    <p class="intro">Fly over every island, drive 34 kilometres of roads and trails, or take the train. It includes places the game does not have yet: the cities of Kingsway and Akari, the village of Kabutarpur and the roads of the East Hills.</p>
+    <div class="pics">
+      <a href="world/"><img src="img/world-overview.webp" width="1280" height="720" alt="The Harbor Point world from the air: snowy mountains, the old town, bridges and city islands" loading="lazy"></a>
+      <img src="img/world-akari-night.webp" width="1280" height="720" alt="A red car on a wet Akari street at night between neon signs" loading="lazy">
+      <img src="img/world-snowcap.webp" width="1280" height="720" alt="Two cars passing on a mountain road through deep snow" loading="lazy">
+      <img src="img/world-east-hills.webp" width="1280" height="720" alt="Mountain roads looping through the East Hills, with a train on a viaduct" loading="lazy">
+    </div>
+    <a class="look" href="world/">Explore the 3D world</a>
+  </div>
+</section>
+
 <section id="things-to-do" class="todo" aria-labelledby="todo-h">
   <div class="wrap">
     <h2 id="todo-h">What you can get up to</h2>
@@ -320,6 +350,7 @@ footer .fbase a:not(.play){color:inherit}
         <h2 id="f-game">The game</h2>
         <ul>
           <li><a href="play/">Play now</a></li>
+          <li><a href="world/">The world in 3D</a></li>
           <li><a href="#how-to-play">How to play</a></li>
           <li><a href="#things-to-do">Things to do</a></li>
           <li><a href="#whats-new">What's new</a></li>
