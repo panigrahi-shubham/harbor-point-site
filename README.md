@@ -17,7 +17,7 @@ By hand: replace `play/index.html` with the new build, copy `source/assets/areas
 - `source/` the game's source code with its full history (Three.js + cannon-es, bundled by esbuild). `cd source && npm install && npm run build` makes the build (`SINGLE=1 npm run build` also makes a copy with the areas inside, to try from one file); `npm test` runs the tests.
 
 - `index.html` landing page
-- `world/` the whole world in 3D (version 6: races against rivals, 15 cars and a garage, stars, seasons, radio with own songs, photo mode, car meet; also dirt bike, boat, drone, train, tour, mysteries, wildlife). `world/index.html` is the page and its guide, `world/world.js` the bundled Three.js code, `world/fonts/` Barlow (SIL Open Font License). It is separate from the game and does not touch the game's progress; its own progress and songs stay in the player's browser.
+- `world/` the whole world in 3D (version 7: wet roads that mirror the city, races against rivals, 15 cars and a garage, stars, seasons, radio with own songs, photo mode, car meet; also dirt bike, boat, drone, train, tour, mysteries, wildlife). `world/index.html` is the page and its guide, `world/world.js` the bundled Three.js code, `world/fonts/` Barlow (SIL Open Font License). It is separate from the game and does not touch the game's progress; its own progress and songs stay in the player's browser.
 - `world-v2/` only sends old links on to `world/`.
 - `play/index.html` the game, and `play/areas/` the packed cities and hills it loads when the player comes near (`update.sh` copies both)
 - `releases.json` version history shown on the landing page
