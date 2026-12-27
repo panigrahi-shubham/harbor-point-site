@@ -3,11 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Harbor Point: play free in your browser</title>
-<meta name="description" content="An open-world crime and driving game set in a coastal town and its mountains. Free, in your browser, on computer or phone.">
+<title>Harbor Point: free open world driving game in your browser</title>
+<meta name="description" content="Outrun the police, take jobs, race and explore a whole world of cities, islands and mountains. Free, in your browser, on computer or phone.">
 <meta property="og:title" content="Harbor Point">
-<meta property="og:description" content="An open-world crime and driving game you play in your browser.">
-<meta property="og:image" content="img/v13-coast-traffic.webp">
+<meta property="og:description" content="A free open world driving game in your browser. Version 12: police, jobs, damage.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://panigrahi-shubham.github.io/harbor-point-site/">
+<meta property="og:image" content="https://panigrahi-shubham.github.io/harbor-point-site/img/w12-share.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0c202b">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%231d6a86%22/%3E%3Crect x=%223%22 y=%223%22 width=%2226%22 height=%2226%22 rx=%225%22 fill=%22none%22 stroke=%22%23f6f3ea%22 stroke-width=%222.5%22/%3E%3Cpath d=%22M16 24V9M10 14l6-6 6 6%22 fill=%22none%22 stroke=%22%23f6f3ea%22 stroke-width=%223%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/overpass.woff2" as="font" type="font/woff2" crossorigin>
@@ -33,49 +36,42 @@ a{color:inherit}
 h2{font-weight:900;font-size:clamp(2rem,4.2vw,3.1rem);line-height:1.05;letter-spacing:-.01em;margin:0 0 .4em}
 p{margin:0 0 1em;max-width:62ch}
 
-/* ---------- Hero: the town's road sign ---------- */
-.hero{padding:28px 0 72px;background:
-  radial-gradient(120% 80% at 80% 0%, #164255 0%, transparent 60%), var(--night)}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px;align-items:center}
+/* ---------- Hero: the road sign over the running game ---------- */
+.hero{position:relative;min-height:min(100svh,900px);display:flex;align-items:flex-end;overflow:hidden;background:var(--deep)}
+.hero>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--night) 0%,#0c202bcc 26%,#0c202b00 68%)}
+.hero .wrap{position:relative;z-index:1;padding:40px 0 44px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px 48px;align-items:end}
 .sign{background:var(--sea);border-radius:22px;padding:10px;box-shadow:0 30px 60px -30px #000c}
-.sign-face{border:4px solid var(--foam);border-radius:14px;padding:30px 30px 26px}
+.sign-face{border:4px solid var(--foam);border-radius:14px;padding:26px 34px 20px}
 .sign h1{margin:0;font-weight:900;font-size:clamp(3.2rem,7.4vw,6rem);line-height:.88;letter-spacing:-.025em}
-.sign .pop{display:block;margin-top:14px;font-weight:600;font-size:.95rem;color:#d7ebf2}
-.routes{list-style:none;margin:26px 0 0;padding:20px 0 0;border-top:3px solid #f6f3ea55}
-.routes li{display:flex;align-items:center;gap:14px;font-weight:800;font-size:1.3rem;line-height:1.25;padding:5px 0}
-.routes svg{flex:none;width:30px;height:30px}
-.routes small{font-weight:400;font-size:.9rem;color:#d7ebf2;margin-left:auto;text-align:right}
-.lead{margin:28px 0 22px;font-size:1.2rem;line-height:1.5;color:var(--foam)}
+.lead{margin:0 0 20px;font-size:1.3rem;line-height:1.45;max-width:36ch;font-weight:600}
+.hero .play{font-size:1.4rem;padding:20px 40px}
+.fine{margin:14px 0 0;font-size:.95rem;color:#d4e2e7}
+.still{position:absolute;right:16px;top:16px;z-index:2;font:700 .95rem Overpass,sans-serif;background:#0c202bb8;color:var(--foam);border:0;border-radius:999px;min-height:44px;padding:10px 18px;cursor:pointer}
+/* ---------- New in this version ---------- */
+.fresh{padding:80px 0 0}
+.row{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px 48px;align-items:center;margin-top:44px}
+.row:nth-of-type(even)>img{order:2}
+.row:nth-of-type(even){grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+.row img,.film video,.more-to img,.map img{border-radius:12px;width:100%}
+.row h3{font-weight:900;font-size:clamp(1.6rem,2.8vw,2.2rem);line-height:1.1;margin:0 0 .4em}
+.row p{color:#d4e2e7;font-size:1.12rem;margin:0}
+.film{padding:90px 0 0}
+.film video{display:block;aspect-ratio:16/9;background:#000;margin-top:24px}
+.more-to{padding:90px 0}
+.more-to .six{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px 28px;margin-top:34px}
+.more-to h3{margin:14px 0 4px;font-weight:800;font-size:1.25rem;line-height:1.2}
+.more-to p{margin:0;color:var(--mist);font-size:1rem}
+.map img{margin-bottom:48px}
+.places{margin-top:0}
+.old{padding:0 0 80px}
+.old .wrap>div{border-top:1px solid #ffffff2e;padding-top:28px}
+.old h2{font-size:1.3rem;font-weight:800;letter-spacing:0}
+.old p{color:var(--mist);margin:0}
+.old a{color:var(--foam)}
 .play{display:inline-flex;align-items:center;gap:12px;background:var(--sign);color:var(--deep);text-decoration:none;font-weight:800;font-size:1.2rem;padding:16px 28px;border-radius:999px;transition:transform .15s}
 .play:hover{transform:translateY(-2px)}
 .play svg{width:22px;height:22px}
-.fine{margin-top:14px;font-size:.92rem;color:var(--mist)}
-.shot{position:relative;margin:0}
-.shot img{border-radius:14px;box-shadow:0 30px 70px -25px #000}
-.shot figcaption{margin-top:12px;font-size:.92rem;color:var(--mist)}
-
-/* ---------- The world in 3D ---------- */
-.cta{display:flex;flex-wrap:wrap;gap:12px}
-.look{display:inline-flex;align-items:center;gap:10px;border:2px solid #ffffff55;color:var(--foam);text-decoration:none;font-weight:800;font-size:1.2rem;padding:14px 26px;border-radius:999px;transition:border-color .15s}
-.look:hover{border-color:var(--foam)}
-.world{padding:80px 0 10px}
-.world .intro{color:var(--mist);margin-bottom:28px}
-.world .pics{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:0 0 30px}
-.world .pics a{grid-column:1/-1;display:block}
-.world .pics img{border-radius:12px;width:100%;aspect-ratio:16/9;object-fit:cover}
-.world .pics a img{aspect-ratio:2/1}
-
-/* ---------- Things to do ---------- */
-.todo{padding:90px 0 40px}
-.todo .intro{max-width:56ch;color:var(--mist);margin-bottom:46px}
-.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:46px 28px}
-.grid figure{margin:0;grid-column:span 2}
-.grid figure.big{grid-column:span 4;grid-row:span 2}
-.grid figure.wide{grid-column:span 3}
-.grid img{border-radius:10px;width:100%;aspect-ratio:16/9;object-fit:cover}
-.grid h3{margin:14px 0 4px;font-weight:800;font-size:1.25rem;line-height:1.2}
-.grid figure.big h3{font-size:1.7rem}
-.grid p{margin:0;color:var(--mist);font-size:1rem}
 
 /* ---------- Places (sand, like a tourist map) ---------- */
 .places{background:var(--sand);color:var(--deep);padding:90px 0;margin-top:70px}
@@ -109,10 +105,6 @@ kbd{display:inline-block;min-width:1.9em;text-align:center;font:700 .9rem/1 Over
 .log time{display:block;font-size:.88rem;color:var(--mist);margin:2px 0 6px}
 .log ul{margin:0;padding-left:1.1em;color:#d4e2e7}
 .log ul li{padding:1px 0}
-.log .older{display:none}
-.log.all .older{display:block}
-.more{margin:4px 0 0 30px;background:none;border:2px solid #ffffff40;color:var(--foam);font:700 1rem Overpass,sans-serif;padding:10px 20px;border-radius:999px;cursor:pointer}
-.more:hover{border-color:var(--foam)}
 
 footer{border-top:1px solid #ffffff1c;padding:56px 0 44px;color:var(--mist);font-size:.95rem;background:var(--deep)}
 .fcols{display:grid;grid-template-columns:1fr 1fr 2fr 1fr;gap:36px 48px}
@@ -126,193 +118,92 @@ footer nav a:hover{color:var(--sign);text-decoration:underline;text-underline-of
 footer .play{font-size:1rem;padding:11px 22px}
 .fbase span{flex:1 1 40ch;max-width:75ch}
 footer .fbase a:not(.play){color:inherit}
-.places li:target{background:#0c202b12;box-shadow:-12px 0 0 #0c202b12,12px 0 0 #0c202b12}
-
+.places li:target{background:#0c202b12}
 @media (max-width:900px){
-  .hero .wrap,.places .wrap{grid-template-columns:1fr}
-  .grid{grid-template-columns:1fr 1fr;gap:36px 18px}
-  .grid figure,.grid figure.wide{grid-column:span 1}
-  .grid figure.big{grid-column:span 2;grid-row:auto}
+  .hero .wrap,.places .wrap,.row,.row:nth-of-type(even){grid-template-columns:minmax(0,1fr)}
+  .row:nth-of-type(even)>img{order:0}
+  .sign{justify-self:start}
+  .more-to .six{grid-template-columns:1fr 1fr}
   .controls .cols{grid-template-columns:1fr;gap:36px}
   .fcols{grid-template-columns:1fr 1fr}
-  .fcols .wide{grid-column:1/-1}
 }
 @media (max-width:560px){
-  .sign-face{padding:22px 20px 20px}
-  .routes li{font-size:1.1rem}
-  .grid{grid-template-columns:1fr}
-  .grid figure.big{grid-column:span 1}
+  .hero .wrap{padding-bottom:28px;gap:20px}
+  .sign-face{padding:20px 24px 14px}
+  .lead{font-size:1.15rem}
+  .more-to .six{grid-template-columns:1fr}
   .places ol{columns:1}
-  .play,.look{width:100%;justify-content:center}
-  .world .pics{gap:10px}
-  .world .pics a img{aspect-ratio:16/9}
+  .play{width:100%;justify-content:center}
+  .map img{aspect-ratio:4/3;object-fit:cover}
 }
 </style>
 </head>
 <body>
 
 <header class="hero" id="top">
+  <video id="loop" src="video/hero.mp4" poster="img/w12-chase.webp" muted loop playsinline autoplay aria-hidden="true" tabindex="-1"></video>
+  <button class="still" id="still" type="button">Pause video</button>
   <div class="wrap">
+    <div class="sign"><div class="sign-face"><h1>Harbor<br>Point</h1></div></div>
     <div>
-      <div class="sign" role="img" aria-label="Road sign: Harbor Point, with routes to the old town and pier, Verdant Pass and Pine Hollow, Snowcap Peak, and Otter Lake">
-        <div class="sign-face">
-          <h1>Harbor<br>Point</h1>
-          <span class="pop">A coastal town, a mountain pass and a lot of trouble</span>
-          <ul class="routes" aria-hidden="true">
-            <li><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 26V5M6 13l9-9 9 9"/></svg>Old town and pier<small>straight on</small></li>
-            <li><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 24 23 7M10 6h13v13"/></svg>Verdant Pass, Pine Hollow</li>
-            <li><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M26 15H5M13 6l-9 9 9 9"/></svg>Snowcap Peak, Otter Lake</li>
-          </ul>
-        </div>
-      </div>
-      <p class="lead">Steal a car, take jobs from the wrong people and outrun the police from the beach to the snow line. Nothing to install.</p>
-      <div class="cta">
-        <a class="play" href="play/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play Harbor Point</a>
-        <a class="look" href="world/">Explore the 3D world</a>
-      </div>
-      <p class="fine" id="ver">Free. Works in Chrome, Edge, Firefox and Safari, on computers and phones. Your progress saves in your browser.</p>
+      <p class="lead">Drive a whole world of cities, islands and mountains, take jobs and outrun the police.</p>
+      <a class="play" href="world/"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play free</a>
+      <p class="fine">Version 12. Runs in your browser on computers and phones, nothing to install.</p>
     </div>
-    <figure class="shot">
-      <img src="img/v13-coast-traffic.webp" width="960" height="540" alt="Cars parked on the beach beside the coast road, with traffic heading into town">
-      <figcaption>Silver Beach at three in the afternoon</figcaption>
-    </figure>
   </div>
 </header>
 
 <main>
-<section id="world" class="world" aria-labelledby="world-h">
+<section id="new" class="fresh" aria-labelledby="new-h">
   <div class="wrap">
-    <h2 id="world-h">See the whole world in 3D</h2>
-    <p class="intro">Enter 19 races against rivals, drift, jump for stars and win credits for the 15 cars in the garage. Drive through spring, summer, autumn and winter, play your own songs on the radio, stop at the car meet and take pictures in photo mode. You can also fly a drone, ride a dirt bike, take a boat or sit back on the train. It includes places the game does not have yet, such as Neo-Harbor and the village of Kabutarpur.</p>
-    <div class="pics">
-      <a href="world/"><img src="img/world-overview.webp" width="1280" height="720" alt="The Harbor Point world from the air: the old town and its islands on the left, the eastern island with snowy peaks, savanna and rivers on the right" loading="lazy"></a>
-      <img src="img/world-autumn-road.webp" width="1280" height="720" alt="A red car on a country road in autumn, between orange and dark red trees" loading="lazy">
-      <img src="img/world-car-meet.webp" width="1280" height="720" alt="The car meet in Northwood: sports cars side by side under strings of lights, people and a red tent" loading="lazy">
-      <img src="img/world-neo-harbor.webp" width="1280" height="720" alt="Neo-Harbor at sunset: glass towers, a red bridge, sailing boats and a glass dome in the bay" loading="lazy">
-    </div>
-    <a class="look" href="world/">Explore the 3D world</a>
+    <h2 id="new-h">New in version 12</h2>
+    <div class="row"><img src="img/w12-chase.webp" width="1280" height="720" alt="The red sports car on a town street at dusk with two police cars close behind" loading="lazy"><div><h3>Get chased by the police</h3><p>Crash, take somebody's car or race past a patrol and you get stars. With three stars they block the road, with four a helicopter finds you. Break their view and stay hidden until they give up.</p></div></div>
+    <div class="row"><img src="img/w12-jobs.webp" width="1280" height="720" alt="The red car driving into a green ring at a town crossing" loading="lazy"><div><h3>Take one of 12 jobs</h3><p>Stop in a coloured ring to start. Deliver a fragile load, fetch a car, drive a cab shift or get away from the police. Every job pays.</p></div></div>
+    <div class="row"><img src="img/w12-damage.webp" width="1280" height="720" alt="The red car with a dented bonnet and scratched paint, a police car behind it" loading="lazy"><div><h3>Bring the car back in one piece</h3><p>Crashes dent the body, and a damaged engine smokes and loses power. Six workshops repair it, and give a hunted car new plates.</p></div></div>
   </div>
 </section>
 
-<section id="things-to-do" class="todo" aria-labelledby="todo-h">
+<section id="teaser" class="film" aria-labelledby="film-h">
   <div class="wrap">
-    <h2 id="todo-h">What you can get up to</h2>
-    <p class="intro">You play as Nico, new in town with no money and fewer friends. The jobs come from people who should not be trusted, and every one of them pays.</p>
-    <div class="grid">
-      <figure class="big">
-        <img src="img/v13-police-pickup.webp" width="960" height="540" alt="A police pickup chasing the player down a town street" loading="lazy">
-        <h3>Drive anything, run from everyone</h3>
-        <p>Cars, pickups, motorbikes and bicycles. Crash too hard and they catch fire. Pick up five wanted stars and a helicopter joins the chase.</p>
-      </figure>
-      <figure>
-        <img src="img/v16-docklands-turf.webp" width="1000" height="560" alt="Nico squaring up to the Gulls among shipping containers in the Docklands" loading="lazy">
-        <h3>Fight for the streets</h3>
-        <p>Jabs, hooks, kicks, blocks and parries. Take the Docklands from the Gulls and it pays you every day.</p>
-      </figure>
-      <figure>
-        <img src="img/v15-talk-menu.webp" width="1000" height="560" alt="The talk menu open next to a person on the pavement" loading="lazy">
-        <h3>Talk to anyone</h3>
-        <p>Ask the way, hire a crew of two, or lean on someone for their wallet.</p>
-      </figure>
-      <figure class="wide">
-        <img src="img/v21-kingsway.webp" width="1280" height="720" alt="A busy avenue between brick buildings, neon signs and towers, with a white bridge pylon at the far end" loading="lazy">
-        <h3>Get lost in Kingsway</h3>
-        <p>Cross the Harbor Gate Bridge into the big city: avenues, brownstones, a park, Lantern Square and traffic that stops at the lights.</p>
-      </figure>
-      <figure class="wide">
-        <img src="img/v21-akari-night.webp" width="1280" height="720" alt="A yellow car driving through a city street at night under lit signs and a footbridge" loading="lazy">
-        <h3>See Akari after dark</h3>
-        <p>Bright signs, vending machines, a crossing where everybody walks at once, a shrine and a tower over the bay.</p>
-      </figure>
-      <figure class="wide">
-        <img src="img/v21-east-hills.webp" width="1280" height="720" alt="A car taking a bend on a mountain road at sunset, pines above and the sea below" loading="lazy">
-        <h3>Climb the East Hills</h3>
-        <p>Five kilometres of mountain road with hairpins, a tunnel, a lake, a café and a summit above both cities.</p>
-      </figure>
-      <figure class="wide">
-        <img src="img/v19-northwood-road.webp" width="1280" height="720" alt="A road curving through a forest of firs, oaks and autumn maples" loading="lazy">
-        <h3>Drive into Northwood</h3>
-        <p>Cross the bridge north of the docks into a forest valley with a loop road under firs, oaks and autumn maples.</p>
-      </figure>
-      <figure class="wide">
-        <img src="img/v20-zipline.webp" width="1280" height="720" alt="Nico hanging from a zipline high over the Northwood forest" loading="lazy">
-        <h3>Ride the zipline</h3>
-        <p>Climb the timber tower in Northwood and fly 340 metres over the treetops. Hold S to brake.</p>
-      </figure>
-      <figure class="wide">
-        <img src="img/v20-rally.webp" width="1280" height="720" alt="A yellow car driving through a chequered rally arch on a dirt track" loading="lazy">
-        <h3>Race the Amberveld rally</h3>
-        <p>Drive through the chequered arch, hit ten checkpoints round the island and beat your best time for cash.</p>
-      </figure>
-      <figure class="wide">
-        <img src="img/v20-lighthouse-night.webp" width="1280" height="720" alt="A red and white lighthouse at night with two beams sweeping over the sea" loading="lazy">
-        <h3>Watch the lighthouse at night</h3>
-        <p>On Amberveld's shore the lighthouse lamp comes on at dusk and its beams sweep across the sea.</p>
-      </figure>
-      <figure class="wide">
-        <img src="img/v18-waterhole.webp" width="1280" height="720" alt="A muddy waterhole on the savanna at sunset, acacias and granite kopjes beyond" loading="lazy">
-        <h3>Cross to the savanna</h3>
-        <p>Past Pine Hollow a stone causeway leads to Amberveld: wind-blown grass, acacias, baobabs, kopjes and a waterhole.</p>
-      </figure>
-      <figure class="wide">
-        <img src="img/v18-giraffe.webp" width="1280" height="720" alt="A giraffe walking through tall golden grass" loading="lazy">
-        <h3>Walk with the wildlife</h3>
-        <p>Giraffes, elephants, zebras and lions graze, drink and wander. Get too close and the herd bolts.</p>
-      </figure>
-      <figure class="wide">
-        <img src="img/v17-pass-woods.webp" width="1280" height="720" alt="Verdant Pass winding through broadleaf trees and pines" loading="lazy">
-        <h3>Drive the mountain pass</h3>
-        <p>Verdant Pass climbs from the coast through pines and broadleaf woods. If someone follows, lean out of the window and shoot back.</p>
-      </figure>
-      <figure class="wide">
-        <img src="img/v17-speedboat-wake.webp" width="1280" height="720" alt="A speedboat cutting a white wake across turquoise water past moored sailboats" loading="lazy">
-        <h3>Take a boat out</h3>
-        <p>A speedboat waits at the pier and a skiff at the Otter Lake jetty. Both ride the swell and leave a wake behind them.</p>
-      </figure>
-      <figure>
-        <img src="img/v9-skiing.webp" width="960" height="540" alt="Nico on skis at the top of the Snowcap Peak run" loading="lazy">
-        <h3>Ski Snowcap Peak</h3>
-        <p>Ride the chairlift up, then beat your best time down.</p>
-      </figure>
-      <figure>
-        <img src="img/v11-lowtide-club.webp" width="960" height="540" alt="People dancing inside the Lowtide Club" loading="lazy">
-        <h3>Stay out late</h3>
-        <p>The Lowtide Club opens after dark. Five radio stations keep you company on the drive home.</p>
-      </figure>
-      <figure>
-        <img src="img/v15-safehouse.webp" width="1000" height="560" alt="The safehouse room with a wardrobe and a stash" loading="lazy">
-        <h3>Lie low at the safehouse</h3>
-        <p>Change your clothes and keep cash in a stash the police never find.</p>
-      </figure>
+    <h2 id="film-h">Watch the teaser</h2>
+    <video controls playsinline preload="none" poster="img/w12-helicopter.webp" src="video/teaser.mp4"></video>
+  </div>
+</section>
+
+<section id="things-to-do" class="more-to" aria-labelledby="todo-h">
+  <div class="wrap">
+    <h2 id="todo-h">More to do</h2>
+    <div class="six">
+      <div><img src="img/w12-race.webp" width="1280" height="720" alt="A pack of sports cars racing side by side on a forest road" loading="lazy"><h3>Race the rivals</h3><p>19 races, from city streets to forest trails, and 15 cars to collect and improve.</p></div>
+      <div><img src="img/w12-walk.webp" width="1280" height="720" alt="A man in an orange pullover walking past palms and a lit hotel at night" loading="lazy"><h3>Get out and walk</h3><p>Leave the car anywhere, walk the streets and get into any other car.</p></div>
+      <div><img src="img/w12-leap.webp" width="1280" height="720" alt="The red car in the air over a road, a skyline behind it" loading="lazy"><h3>Jump and drift</h3><p>Danger signs, drift zones and speed traps give up to three stars each.</p></div>
+      <div><img src="img/w12-winter.webp" width="1280" height="720" alt="The red car on a snowy road between white pines" loading="lazy"><h3>Change the season</h3><p>Spring, summer, autumn and winter, with rain, storms, mist and snow.</p></div>
+      <div><img src="img/w12-deer.webp" width="1280" height="720" alt="Three spotted deer on a forest track" loading="lazy"><h3>Find the animals</h3><p>23 kinds of animals live in the forests, on the savanna and by the water.</p></div>
+      <div><img src="img/world-car-meet.webp" width="1280" height="720" alt="Sports cars side by side under strings of lights" loading="lazy"><h3>Look around</h3><p>Take a boat, a dirt bike, a drone or the train, or stop at the car meet for a photo.</p></div>
     </div>
   </div>
 </section>
 
 <section id="places" class="places" aria-labelledby="places-h">
+  <div class="wrap map" style="display:block"><img src="img/world-overview.webp" width="1280" height="720" alt="The Harbor Point world from the air: the old town and its islands on the left, the eastern island with snowy peaks and savanna on the right" loading="lazy"></div>
   <div class="wrap">
     <div>
-      <h2 id="places-h">Where it all happens</h2>
-      <p>The map starts dark and fills in as you go. There are twenty hidden places to find, and each one pays out.</p>
-      <span class="count">20 places to find</span>
+      <h2 id="places-h">Where you can go</h2>
+      <p>Over 56 km of roads and trails join the cities, villages and islands. It is all one open map.</p>
     </div>
     <ol>
-      <li id="place-harbor-point"><b>Harbor Point</b><span>Old town, the pier, the gun shop and the respray garage.</span></li>
-      <li id="place-silver-beach"><b>Silver Beach</b><span>The coast road, beach parking and the speedboat dock.</span></li>
-      <li id="place-docklands"><b>Docklands</b><span>Warehouses, container yards and the Gulls' home turf.</span></li>
-      <li id="place-lowtide-club"><b>Lowtide Club</b><span>Neon, a queue out the door and your safehouse next door.</span></li>
-      <li id="place-verdant-pass"><b>Verdant Pass</b><span>A winding mountain road, best driven in the rain.</span></li>
-      <li id="place-verdant-woods"><b>Verdant woods</b><span>Broadleaf trees, crags and bushes among the pines on the pass.</span></li>
-      <li id="place-millrace-bridge"><b>Millrace Bridge</b><span>Where the pass crosses the Silverrun under the falls.</span></li>
-      <li id="place-silverrun-river"><b>Silverrun River</b><span>From the Silverfall waterfall down to the lake, with rocky, wooded banks.</span></li>
-      <li id="place-otter-lake"><b>Otter Lake</b><span>A campsite, a jetty, a skiff and a shore you can see the bottom from.</span></li>
-      <li id="place-pine-hollow"><b>Pine Hollow</b><span>A quiet village with a car dealer and a diner.</span></li>
-      <li id="place-snowcap-peak"><b>Snowcap Peak</b><span>A ski run with a chairlift and a view of the sea.</span></li>
-      <li id="place-amberveld"><b>Amberveld</b><span>A savanna island over the causeway from Pine Hollow, with giraffes, elephants, zebras and lions.</span></li>
-      <li id="place-amberveld-lighthouse"><b>Amberveld lighthouse</b><span>A red-and-white tower on the island's shore, and the start of the island rally.</span></li>
-      <li id="place-northwood"><b>Northwood</b><span>A forest valley over the bridge north of the docks, with a loop road and a zipline over the trees.</span></li>
-      <li id="place-kingsway"><b>Kingsway</b><span>The big city across the Harbor Gate Bridge: Lantern Square, the park and the Brownstone Row.</span></li>
-      <li id="place-akari"><b>Akari</b><span>The city of signs over the Bay Bridges, with its crossing, shrine, tower and fish market.</span></li>
-      <li id="place-east-hills"><b>East Hills</b><span>Mountain roads from the town, Northwood and both cities up to Skyline Summit.</span></li>
+      <li><b>Old Town and coast</b><span>The first city, with docks, a pier and a beach.</span></li>
+      <li><b>Kingsway</b><span>The big city island: glass towers and an elevated railway.</span></li>
+      <li><b>Akari</b><span>The neon island, with a great crossing and a fish market.</span></li>
+      <li><b>Neo-Harbor</b><span>Glass towers up to 268 metres high on the eastern island.</span></li>
+      <li><b>Lagoon Island</b><span>A beach strip with pastel hotels, palms and neon at night.</span></li>
+      <li><b>Sundrive Forest</b><span>Dense woods, a lake and a village with red roofs.</span></li>
+      <li><b>Kabutarpur</b><span>A village island with a river, a fort and a market.</span></li>
+      <li><b>Northwood</b><span>A forest valley with trails and the car meet.</span></li>
+      <li><b>East Hills</b><span>Mountain bends and a lookout at the summit.</span></li>
+      <li><b>Condor Range</b><span>Snow peaks, hairpins and a frozen lake.</span></li>
+      <li><b>Amberveld</b><span>A dry savanna island at the end of a causeway.</span></li>
+      <li><b>Kilima Reserve</b><span>Red table mountains with elephants, lions and giraffes.</span></li>
     </ol>
   </div>
 </section>
@@ -320,113 +211,72 @@ footer .fbase a:not(.play){color:inherit}
 <section id="how-to-play" class="controls" aria-labelledby="controls-h">
   <div class="wrap">
     <h2 id="controls-h">How to play</h2>
-    <p>Walk or drive into a job marker to start a mission. Press <kbd>?</kbd> or the question mark button in the game to see every key.</p>
+    <p>The game opens on the map. Choose Drive to start.</p>
     <div class="cols">
       <div>
-        <h3>Getting around</h3>
+        <h3>In the car</h3>
         <dl>
-          <dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>Walk or drive</dd>
-          <dt><kbd>Shift</kbd></dt><dd>Run, or boost in a car</dd>
-          <dt><kbd>Space</kbd></dt><dd>Jump, or handbrake</dd>
-          <dt><kbd>E</kbd></dt><dd>Get in a car, bike or boat, use doors and counters</dd>
-          <dt><kbd>N</kbd></dt><dd>World map</dd>
-          <dt><kbd>R</kbd></dt><dd>Flip the car back over</dd>
-          <dt><kbd>B</kbd></dt><dd>Change radio station</dd>
-          <dt><kbd>V</kbd></dt><dd>Graphics quality</dd>
+          <dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>Drive, or use the arrow keys</dd>
+          <dt><kbd>Space</kbd></dt><dd>Handbrake</dd>
+          <dt><kbd>Shift</kbd></dt><dd>Nitro</dd>
+          <dt><kbd>E</kbd></dt><dd>Take a job in a ring</dd>
+          <dt><kbd>R</kbd></dt><dd>Hold to rewind</dd>
+          <dt><kbd>T</kbd></dt><dd>Back on the road</dd>
+          <dt><kbd>F</kbd></dt><dd>Get out</dd>
         </dl>
       </div>
       <div>
-        <h3>Trouble</h3>
+        <h3>On foot and everywhere</h3>
         <dl>
-          <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Fists, pistol, SMG</dd>
-          <dt><kbd>F</kbd> or click</dt><dd>Punch or shoot</dd>
-          <dt><kbd>Q</kbd></dt><dd>Kick</dd>
-          <dt>Hold <kbd>C</kbd></dt><dd>Block</dd>
-          <dt><kbd>T</kbd></dt><dd>Talk to the person in front of you</dd>
-          <dt><kbd>X</kbd></dt><dd>Give up the current job</dd>
-          <dt>Mouse</dt><dd>Drag to look, wheel to zoom</dd>
+          <dt><kbd>F</kbd></dt><dd>Get into the car next to you</dd>
+          <dt><kbd>Shift</kbd></dt><dd>Run</dd>
+          <dt><kbd>M</kbd></dt><dd>Map</dd>
+          <dt><kbd>G</kbd></dt><dd>Garage</dd>
+          <dt><kbd>N</kbd></dt><dd>Next radio station</dd>
+          <dt><kbd>P</kbd></dt><dd>Photo mode</dd>
+          <dt><kbd>C</kbd></dt><dd>Change the camera</dd>
         </dl>
       </div>
     </div>
-    <div class="touch" id="on-a-phone"><p><b>On a phone or tablet</b>, use the on-screen stick and buttons. Turn the phone sideways, and pick the Phone graphics setting if it feels slow.</p></div>
+    <div class="touch" id="on-a-phone"><p><b>On a phone</b>, use the buttons on the screen and turn the phone sideways. If it feels slow, open Graphics and choose Low. A controller works too.</p></div>
   </div>
 </section>
 
 <section id="whats-new" class="updates" aria-labelledby="updates-h">
   <div class="wrap">
-    <h2 id="updates-h">What's new</h2>
-    <ol class="log" id="log"></ol>
-    <button class="more" id="more" type="button" hidden>Show all updates</button>
+    <h2 id="updates-h">Updates</h2>
+    <ol class="log">
+      <li><h3><span class="v">Version 12</span>Police, jobs and damage</h3><time datetime="2026-12-27">27 December 2026</time><ul><li>Police chases with five stars, roadblocks and a helicopter.</li><li>12 jobs on the map.</li><li>Dents, smoking engines and six workshops.</li></ul></li>
+      <li><h3><span class="v">Version 11</span>Beach strip, walking and sound</h3><time datetime="2026-12-27">27 December 2026</time><ul><li>Hotels and palms on Lagoon Island, and lit shop fronts in every town.</li><li>Walk, and get into any car.</li><li>Benches, cones and café tables fly when you hit them.</li><li>New engine sounds and two radio stations with recorded songs.</li><li>Sundrive Forest, a new island.</li></ul></li>
+      <li><h3><span class="v">Version 8</span>Photo-scanned forests</h3><time datetime="2026-12-25">25 December 2026</time><ul><li>Real ground, bark and leaves on High and Ultra graphics.</li></ul></li>
+    </ol>
   </div>
+</section>
+
+<section id="classic" class="old" aria-labelledby="old-h">
+  <div class="wrap"><div>
+    <h2 id="old-h">Looking for the first game?</h2>
+    <p>The earlier Harbor Point, with Nico and the story missions, has its own page now. Your saved progress is still there. <a href="classic/">Open Harbor Point Classic</a></p>
+  </div></div>
 </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <div class="fcols">
-      <nav aria-labelledby="f-game">
-        <h2 id="f-game">The game</h2>
-        <ul>
-          <li><a href="play/">Play now</a></li>
-          <li><a href="world/">The world in 3D</a></li>
-          <li><a href="#how-to-play">How to play</a></li>
-          <li><a href="#things-to-do">Things to do</a></li>
-          <li><a href="#whats-new">What's new</a></li>
-        </ul>
-      </nav>
-      <nav aria-labelledby="f-town">
-        <h2 id="f-town">Town and coast</h2>
-        <ul>
-          <li><a href="#place-harbor-point">Harbor Point</a></li>
-          <li><a href="#place-silver-beach">Silver Beach</a></li>
-          <li><a href="#place-lowtide-club">Lowtide Club</a></li>
-          <li><a href="#place-docklands">Docklands</a></li>
-        </ul>
-      </nav>
-      <nav aria-labelledby="f-wild" class="wide">
-        <h2 id="f-wild">Mountains and woods</h2>
-        <ul class="two">
-          <li><a href="#place-verdant-pass">Verdant Pass</a></li>
-          <li><a href="#place-verdant-woods">Verdant woods</a></li>
-          <li><a href="#place-millrace-bridge">Millrace Bridge</a></li>
-          <li><a href="#place-silverrun-river">Silverrun River</a></li>
-          <li><a href="#place-otter-lake">Otter Lake</a></li>
-          <li><a href="#place-pine-hollow">Pine Hollow</a></li>
-          <li><a href="#place-snowcap-peak">Snowcap Peak</a></li>
-          <li><a href="#place-amberveld">Amberveld</a></li>
-          <li><a href="#place-amberveld-lighthouse">Amberveld lighthouse</a></li>
-          <li><a href="#place-northwood">Northwood</a></li>
-          <li><a href="#place-kingsway">Kingsway</a></li>
-          <li><a href="#place-akari">Akari</a></li>
-          <li><a href="#place-east-hills">East Hills</a></li>
-        </ul>
-      </nav>
-      <nav aria-labelledby="f-more">
-        <h2 id="f-more">More</h2>
-        <ul>
-          <li><a href="https://github.com/panigrahi-shubham/harbor-point-site">Website on GitHub</a></li>
-          <li><a href="#on-a-phone">Playing on a phone</a></li>
-          <li><a href="#top">Back to top</a></li>
-        </ul>
-      </nav>
-    </div>
-    <div class="fbase">
-      <span>Harbor Point is an original game. All places and people in it are made up. Character and city models by <a href="https://kenney.nl">Kenney</a>, woods by <a href="https://kaylousberg.com">Kay Lousberg</a> (both CC0). Water surface code from Sierra Water by Rehan (MIT).</span>
-      <a class="play" href="play/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play now</a>
+    <div class="fbase" style="margin:0;padding:0;border:0">
+      <span>Harbor Point is an original game. All places and people in it are made up. It uses three.js, scans from Poly Haven, people from Microsoft Rocketbox, street things and sounds from Coral, and CC0 songs. <a href="world/licenses/MUSIC.md">Songs</a>, <a href="https://github.com/panigrahi-shubham/harbor-point-site">website on GitHub</a>.</span>
+      <a class="play" href="world/"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play free</a>
     </div>
   </div>
 </footer>
 
 <script>
-fetch('releases.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{
-  const log=document.getElementById('log'),more=document.getElementById('more');
-  const fmt=s=>new Date(s+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'});
-  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  log.innerHTML=d.releases.map((r,i)=>`<li class="${i>2?'older':''}"><h3><span class="v">Version ${esc(r.version)}</span>${esc(r.title)}</h3><time datetime="${esc(r.date)}">${fmt(r.date)}</time><ul>${r.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></li>`).join('');
-  if(d.releases.length>3){more.hidden=false;more.onclick=()=>{log.classList.toggle('all');more.textContent=log.classList.contains('all')?'Show fewer updates':'Show all updates'}}
-  const v=d.releases[0];
-  if(v)document.getElementById('ver').textContent=`Version ${v.version}, updated ${fmt(v.date)}. Free, and works in Chrome, Edge, Firefox and Safari on computers and phones. Your progress saves in your browser.`;
-}).catch(()=>{document.querySelector('.updates').hidden=true});
+const v=document.getElementById('loop'),b=document.getElementById('still');
+const label=()=>b.textContent=v.paused?'Play video':'Pause video';
+v.onplay=v.onpause=label;
+b.onclick=()=>v.paused?v.play():v.pause();
+if(matchMedia('(prefers-reduced-motion:reduce)').matches||navigator.connection?.saveData){v.autoplay=false;v.pause()}
+label();
 </script>
 </body>
 </html>
